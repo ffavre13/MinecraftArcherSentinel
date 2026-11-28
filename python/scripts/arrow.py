@@ -23,29 +23,69 @@ def angle_to_velocity(yaw, pitch, norm_velocity_0):
     return velocity
 
 
+def get_tick(velocity_0, horizontale_dist):
+    v0x = velocity_0[0]
+    v0y = velocity_0[2]
+
+    return np.log(
+        1 - (horizontale_dist * (1 - 0.99)) / np.sqrt(v0x**2 + v0y**2)
+    ) / np.log(0.99)
+
+
+def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity):
+    min_pitch = 0
+    max_pich = 180
+    pitch = min_pitch + (max_pich - min_pitch) / 2 - 90
+
+    velocity_0 = angle_to_velocity(yaw, pitch, norm_velocity_0)
+    estimated_tick = get_tick(velocity_0, horizontale_dist)
+    estimated_pos = pos_t(estimated_tick, velocity_0, drag, gravity)
+    error = target_pos[1] - estimated_pos[1]
+
+    max_iteration = 100
+    current_iterration = 1
+
+    while np.abs(error) > 0.001 and current_iterration < max_iteration:
+        if error < 0:
+            min_pitch = pitch + 90
+        else:
+            max_pich = pitch + 90
+
+        pitch = min_pitch + (max_pich - min_pitch) / 2 - 90
+        velocity_0 = angle_to_velocity(yaw, pitch, norm_velocity_0)
+        estimated_tick = get_tick(velocity_0, horizontale_dist)
+        estimated_pos = pos_t(estimated_tick, velocity_0, drag, gravity)
+        error = target_pos[1] - estimated_pos[1]
+        current_iterration += 1
+
+    return pitch
+
+
 # https://minecraft.wiki/w/Arrow
 def calculate_angle(target_pos):
     norm_velocity_0 = 3
     drag = 0.99
     gravity = np.array([0, 0.05, 0])
+    horizontale_dist = np.linalg.norm(np.array([target_pos[0], 0, target_pos[2]]))
 
     # Calculate the yaw
     vector_z = np.array([0, 0, 1])
     target_pos_xz = np.array([target_pos[0], 0, target_pos[2]])
     yaw = np.rad2deg(
-        -np.acos(
+        np.acos(
             np.dot(vector_z, target_pos_xz)
             / (np.linalg.norm(vector_z) * np.linalg.norm(target_pos_xz))
         )
     )
 
-    # TODO: Calculate the pitch
+    if target_pos[0] > 0:
+        yaw = -yaw
 
-    velocity_0 = angle_to_velocity(yaw, 0, norm_velocity_0)
-    print(velocity_0)
-    print(velocity_t(30, velocity_0, drag, gravity))
-    print(pos_t(30, velocity_0, drag, gravity))
+    pitch = find_pitch(
+        target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity
+    )
+    return yaw, pitch
 
 
 if __name__ == "__main__":
-    print(calculate_angle(np.array([10, 10, 10])))
+    print(calculate_angle(np.array([-102, 10, 0])))
