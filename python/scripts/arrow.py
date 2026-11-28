@@ -1,4 +1,6 @@
 import numpy as np
+from mcbot import MinecraftClient
+from scripts.constantes import CLASS_ENTITIES, ENTITIES_RADIUS
 from scripts.utils import rotation_x, rotation_y
 
 
@@ -88,4 +90,25 @@ def calculate_angle(target_pos):
 
 
 if __name__ == "__main__":
-    print(calculate_angle(np.array([-102, 10, 0])))
+    with MinecraftClient() as mc:
+        info = mc.wait_for_world()
+        for _ in range(10):
+            info = mc.ping()
+            mc.step(ticks=25, use=True)
+
+            entities = mc.get_entities(
+                radius=ENTITIES_RADIUS, types=CLASS_ENTITIES, limit=15
+            )
+            selected_entity = np.random.choice(entities)
+
+            entity_pos = np.array(selected_entity.pos)
+            player_pos = info["pos"]
+
+            target_pos = entity_pos - player_pos
+
+            yaw, pitch = calculate_angle(target_pos)
+
+            mc.step(
+                ticks=1, yaw=yaw - info["yaw"], pitch=pitch - info["pitch"], use=True
+            )
+            mc.step(ticks=20)
