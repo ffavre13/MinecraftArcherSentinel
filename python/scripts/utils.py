@@ -4,11 +4,15 @@ import torch.nn.functional as F
 from scripts.constantes import (
     CLASS_ENTITIES,
     GRID_HEIGHT,
+    GRID_SIZE_PX,
     GRID_WIDTH,
+    HEIGHT,
     MEAN_NUM_ENTITIES_PER_IMAGE,
     NUM_LABEL_FEATURE,
+    WIDTH,
 )
 from torch import nn
+from torchvision.ops import complete_box_iou_loss
 
 
 # https://docs.pytorch.org/tutorials/beginner/blitz/cifar10_tutorial.html
@@ -34,16 +38,23 @@ class CNN(nn.Module):
         )
 
     def forward(self, x):
+        # [N_batch, line(144), columns(256), channles(3)]
         x = x.permute(0, 3, 2, 1)
+        # [N_batch, channles(3), columns(256), line(144)]
         x = self.pool(F.relu(self.conv1(x)))
         x = self.pool(F.relu(self.conv2(x)))
         x = self.pool(F.relu(self.conv3(x)))
         x = self.conv4(x)
         x = x.permute(0, 3, 2, 1)
+        x[:, :, :, 1:NUM_LABEL_FEATURE] = torch.sigmoid(x[:, :, :, 1:NUM_LABEL_FEATURE])
+        # [N_batch, line(144), columns(256), channles(7)]
         return x
 
 
 # https://medium.com/@mustafa.kamalzhd/writing-a-custom-loss-in-pytorch-part-1-7dd857934f48
+# https://karam-nus.github.io/metrics/docs/metrics/object-detection/ciou
+# https://www.youtube.com/watch?v=4wXXNQ4Ylrk
+# https://docs.pytorch.org/docs/2.15/generated/torch.nonzero.html
 class CustomLoss(nn.Module):
     def __init__(
         self,
@@ -61,17 +72,50 @@ class CustomLoss(nn.Module):
         if not haveAnEntity.any():
             return self.bce(predictions[:, :, :, 0], targets[:, :, :, 0])
 
-        return (
-            self.bce(predictions[:, :, :, 0], targets[:, :, :, 0])
-            + self.mse(
-                predictions[:, :, :, 1:NUM_LABEL_FEATURE][haveAnEntity],
-                targets[:, :, :, 1:NUM_LABEL_FEATURE][haveAnEntity],
-            )
-            + self.ce(
-                predictions[:, :, :, -len(CLASS_ENTITIES) :][haveAnEntity],
-                targets[:, :, :, -len(CLASS_ENTITIES) :][haveAnEntity],
-            )
+        # [num_detected, [image,line,column]]
+        index = torch.nonzero(haveAnEntity)
+        x_pos = index[:, 2]
+        y_pos = index[:, 1]
+
+        # [batch, line, column, label]
+        pred_x = predictions[:, :, :, 1][haveAnEntity]
+        pred_y = predictions[:, :, :, 2][haveAnEntity]
+        pred_w = predictions[:, :, :, 3][haveAnEntity]
+        pred_h = predictions[:, :, :, 4][haveAnEntity]
+
+        pred_x1 = (pred_x + x_pos) * GRID_SIZE_PX - pred_w * WIDTH / 2
+        pred_y1 = (pred_y + y_pos) * GRID_SIZE_PX - pred_h * HEIGHT / 2
+        pred_x2 = (pred_x + x_pos) * GRID_SIZE_PX + pred_w * WIDTH / 2
+        pred_y2 = (pred_y + y_pos) * GRID_SIZE_PX + pred_h * HEIGHT / 2
+
+        target_x = targets[:, :, :, 1][haveAnEntity]
+        target_y = targets[:, :, :, 2][haveAnEntity]
+        target_w = targets[:, :, :, 3][haveAnEntity]
+        target_h = targets[:, :, :, 4][haveAnEntity]
+
+        target_x1 = (target_x + x_pos) * GRID_SIZE_PX - target_w * WIDTH / 2
+        target_y1 = (target_y + y_pos) * GRID_SIZE_PX - target_h * HEIGHT / 2
+        target_x2 = (target_x + x_pos) * GRID_SIZE_PX + target_w * WIDTH / 2
+        target_y2 = (target_y + y_pos) * GRID_SIZE_PX + target_h * HEIGHT / 2
+
+        prediction_boxes = torch.stack([pred_x1, pred_y1, pred_x2, pred_y2], dim=1)
+        target_boxes = torch.stack([target_x1, target_y1, target_x2, target_y2], dim=1)
+
+        bce = self.bce(predictions[:, :, :, 0], targets[:, :, :, 0])
+        ciou = complete_box_iou_loss(prediction_boxes, target_boxes, reduction="mean")
+        mse = self.mse(
+            predictions[:, :, :, NUM_LABEL_FEATURE - 1][haveAnEntity],
+            targets[:, :, :, NUM_LABEL_FEATURE - 1][haveAnEntity],
         )
+        # ce = self.ce(
+        #     predictions[:, :, :, -len(CLASS_ENTITIES) :][haveAnEntity],
+        #     targets[:, :, :, -len(CLASS_ENTITIES) :][haveAnEntity],
+        # )
+
+        loss = bce + ciou + mse
+        losses = {"bce": bce, "ciou": ciou, "mse": mse}
+
+        return loss, losses
 
 
 def rotation_y(yaw):
