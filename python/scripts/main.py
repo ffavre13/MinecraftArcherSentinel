@@ -46,12 +46,25 @@ def main():
                     if len(possible_targets) == 0:
                         mc.step(10, yaw=15, use=True)
                     else:
+                        # Sort by detection probability
                         possible_targets = sorted(
                             possible_targets, key=lambda x: x[2][0], reverse=True
                         )
-                        current_x = possible_targets[0][1]
-                        current_y = possible_targets[0][0]
-                        current_target = possible_targets[0][2]
+
+                        # Sort by distance
+                        best_score = possible_targets[0][2][0]
+                        best_targets = []
+
+                        for target in possible_targets:
+                            if target[2][0] == best_score:
+                                best_targets.append(target)
+
+                        best_targets = sorted(best_targets, key=lambda x: x[2][5])
+
+                        # Select the best target
+                        current_x = best_targets[0][1]
+                        current_y = best_targets[0][0]
+                        current_target = best_targets[0][2]
 
                         current_target_posx = (
                             current_target[1] + current_x
@@ -61,7 +74,6 @@ def main():
                         ) * GRID_SIZE_PX
                         current_distance = current_target[5]
 
-                        print(current_target)
                         annoted_image = cv2.circle(
                             image.copy(),
                             [int(current_target_posx), int(current_target_posy)],
@@ -78,7 +90,6 @@ def main():
                             info["yaw"],
                             info["pitch"],
                         )
-                        print(current_shooting_pos)
                         state = "shooting"
                 case "shooting":
                     info = mc.ping()
