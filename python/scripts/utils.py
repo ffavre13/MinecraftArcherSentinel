@@ -55,6 +55,7 @@ class CNN(nn.Module):
 # https://karam-nus.github.io/metrics/docs/metrics/object-detection/ciou
 # https://www.youtube.com/watch?v=4wXXNQ4Ylrk
 # https://docs.pytorch.org/docs/2.15/generated/torch.nonzero.html
+# https://medium.com/@cshyo1004/iou-and-variants-overview-a328acf177cd
 class CustomLoss(nn.Module):
     def __init__(
         self,
