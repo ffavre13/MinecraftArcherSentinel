@@ -142,7 +142,25 @@ def get_prediction(model, image):
                 output[y, x, 5] = output[y, x, 5] * ENTITIES_RADIUS
                 possible_targets.append([y, x, output[y, x, :]])
 
+    # Sort by detection probability
     return sorted(possible_targets, key=lambda x: x[2][0], reverse=True)
+
+
+def get_best_prediction(possible_targets):
+    if len(possible_targets) == 0:
+        return None
+
+    best_score = possible_targets[0][2][0]
+    best_targets = []
+
+    for target in possible_targets:
+        if target[2][0] == best_score:
+            best_targets.append(target)
+
+    # Sort by distance
+    best_targets = sorted(best_targets, key=lambda x: x[2][5])
+
+    return best_targets[0]
 
 
 # bounding box = [p1 (top left), p2 (bot right)]
