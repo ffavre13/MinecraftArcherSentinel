@@ -3,6 +3,7 @@ import torch
 import torch.nn.functional as F
 from scripts.constantes import (
     CLASS_ENTITIES,
+    ENTITIES_RADIUS,
     GRID_HEIGHT,
     GRID_SIZE_PX,
     GRID_WIDTH,
@@ -16,6 +17,7 @@ from torchvision.ops import complete_box_iou_loss
 
 
 # https://docs.pytorch.org/tutorials/beginner/blitz/cifar10_tutorial.html
+# https://www.youtube.com/watch?v=svn9-xV7wjk
 class CNN(nn.Module):
     def __init__(self):
         super().__init__()
@@ -117,6 +119,47 @@ class CustomLoss(nn.Module):
         losses = {"bce": bce, "ciou": ciou, "mse": mse}
 
         return loss, losses
+
+
+def get_prediction(model, image):
+    input_tensor = torch.FloatTensor(image)
+    input_tensor = input_tensor.unsqueeze(0)
+
+    with torch.no_grad():
+        output = model(input_tensor)
+        output[:, :, :, 0] = torch.sigmoid(output[:, :, :, 0])
+        output = output[0].numpy()
+
+    possible_targets = []
+    for y in range(len(output)):
+        for x in range(len(output[0])):
+            output[y, x, 0] = round(output[y, x, 0], 3)
+            if output[y, x, 0] > 0.6:
+                output[y, x, 1] = (output[y, x, 1] + x) * GRID_SIZE_PX
+                output[y, x, 2] = (output[y, x, 2] + y) * GRID_SIZE_PX
+                output[y, x, 3] = output[y, x, 3] * WIDTH
+                output[y, x, 4] = output[y, x, 4] * HEIGHT
+                output[y, x, 5] = output[y, x, 5] * ENTITIES_RADIUS
+                possible_targets.append([y, x, output[y, x, :]])
+
+    return sorted(possible_targets, key=lambda x: x[2][0], reverse=True)
+
+
+# bounding box = [p1 (top left), p2 (bot right)]
+def get_iou_score(b1, b2):
+    area_b1 = (b1[1][0] - b1[0][0]) * (b1[1][1] - b1[0][1])
+    area_b2 = (b2[1][0] - b2[0][0]) * (b2[1][1] - b2[0][1])
+
+    x1_intersection = max(b1[0][0], b2[0][0])
+    y1_intersection = max(b1[0][1], b2[0][1])
+    x2_intersection = min(b1[1][0], b2[1][0])
+    y2_intersection = min(b1[1][1], b2[1][1])
+
+    area_intersection = max(0, (x2_intersection - x1_intersection)) * max(
+        0, (y2_intersection - y1_intersection)
+    )
+
+    return area_intersection / (area_b1 + area_b2 - area_intersection)
 
 
 def rotation_y(yaw):

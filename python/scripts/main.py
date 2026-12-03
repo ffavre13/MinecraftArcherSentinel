@@ -77,11 +77,11 @@ def main():
                         annoted_image = cv2.circle(
                             image.copy(),
                             [int(current_target_posx), int(current_target_posy)],
-                            0,
-                            (0, 0, 255),
+                            3,
+                            (255, 0, 0),
                             -1,
                         )
-                        cv2.imwrite("frames/tests/target_annoted.png", annoted_image)
+                        cv2.imwrite("frames/tests/target_annoted.png", cv2.cvtColor(annoted_image,cv2.COLOR_BGR2RGB))
 
                         info = mc.ping()
                         current_shooting_pos = transform_2d_to_3d(
