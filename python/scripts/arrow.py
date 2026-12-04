@@ -64,7 +64,9 @@ def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity
 
 
 # https://minecraft.wiki/w/Arrow
-def calculate_angle(target_pos):
+def calculate_angle(target_pos, player_pos=None):
+    if player_pos is not None:
+        target_pos = target_pos - player_pos
     norm_velocity_0 = 3
     drag = 0.99
     gravity = np.array([0, 0.05, 0])

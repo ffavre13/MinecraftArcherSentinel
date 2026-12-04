@@ -16,8 +16,11 @@ def get_entity_next_position(num_tick, current_pos, velocity):
     return current_pos + num_tick * velocity
 
 
-def track_target(model, current_3d_pos, new_image, max_dist, yaw, pitch):
+def track_target(model, current_3d_pos, new_image, max_dist, yaw, pitch, player_pos=None):
     possible_targets = get_prediction(model, new_image)
+
+    if player_pos is None:
+        player_pos = np.array([0,0,0])
 
     best_score = max_dist
     best_target = None
@@ -25,7 +28,7 @@ def track_target(model, current_3d_pos, new_image, max_dist, yaw, pitch):
 
     for target in possible_targets:
         target_3d_pos = transform_2d_to_3d(
-            [target[2][1], target[2][2]], target[2][5], yaw, pitch
+            [target[2][1], target[2][2]], target[2][5], yaw, pitch, player_pos
         )
         current_score = get_dist_score(
             current_3d_pos,
@@ -79,7 +82,7 @@ if __name__ == "__main__":
     max_dist = 2
 
     target = best_target[2]
-    target_3d_pos = transform_2d_to_3d([target[1], target[2]], target[5], yaw, pitch)
+    target_3d_pos = transform_2d_to_3d([target[1], target[2]], target[5], yaw, pitch, np.array([0,0,0]))
     velocity = np.array([0,0,0])
 
     for i in range(1, 10):

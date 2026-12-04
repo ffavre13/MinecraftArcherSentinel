@@ -4,7 +4,7 @@ from scripts.constantes import FOV, HEIGHT, PLAYER_CAM_HEIGHT, WIDTH
 from scripts.utils import rotation_x, rotation_y
 
 
-def transform_2d_to_3d(point_2d, dist, yaw, pitch):
+def transform_2d_to_3d(point_2d, dist, yaw, pitch, player_pos):
     yaw = np.deg2rad(yaw)
     pitch = np.deg2rad(pitch)
     d = HEIGHT / (2 * np.tan(np.deg2rad(FOV) / 2))
@@ -18,7 +18,7 @@ def transform_2d_to_3d(point_2d, dist, yaw, pitch):
     direction = np.matmul(rotation_y(-yaw), direction)
 
     direction = direction / np.linalg.norm(direction)
-    return direction * dist
+    return direction * dist + player_pos
 
 
 if __name__ == "__main__":

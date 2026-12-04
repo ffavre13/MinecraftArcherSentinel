@@ -24,23 +24,22 @@ def main():
 
         current_target = None
         current_shooting_pos = None
-        current_target_velocity = None
+        current_target_velocity = np.array([0, 0, 0])
         state = "detection"
         while True:
             match state:
                 case "detection":
-                    mc.step(ticks=20, use=True)
-                    image, _ = mc.step(ticks=1, use=True, frame=True)
+                    image, _ = mc.step(ticks=1, frame=True)
                     possible_targets = get_prediction(model, image)
 
                     if len(possible_targets) == 0:
-                        mc.step(10, yaw=15, use=True)
+                        mc.step(20, yaw=45)
                     else:
-                        current_target = get_best_prediction(possible_targets)
+                        current_target = get_best_prediction(possible_targets)[2]
 
                         annoted_image = cv2.circle(
                             image.copy(),
-                            [int(current_target[2][1]), int(current_target[2][2])],
+                            [int(current_target[1]), int(current_target[2])],
                             3,
                             (255, 0, 0),
                             -1,
@@ -52,45 +51,62 @@ def main():
 
                         info = mc.ping()
                         current_shooting_pos = transform_2d_to_3d(
-                            [current_target[2][1], current_target[2][2]],
-                            current_target[2][5],
+                            [current_target[1], current_target[2]],
+                            current_target[5],
                             info["yaw"],
                             info["pitch"],
+                            info["pos"]
                         )
                         state = "tracking"
                 case "tracking":
-                    image, info = mc.step(ticks=1, use=True, frame=True)
-                    _, best_3d_pos = track_target(
+                    image, info = mc.step(ticks=1, frame=True)
+                    best_target, best_3d_pos = track_target(
                         model,
                         current_shooting_pos,
                         image,
                         2,
                         info["yaw"],
                         info["pitch"],
+                        info["pos"]
                     )
                     if best_3d_pos is not None:
                         current_target_velocity = best_3d_pos - current_shooting_pos
                         current_shooting_pos = best_3d_pos
+                        current_target = best_target
                     else:
-                        current_target_velocity = np.array([0, 0, 0])
+                        state="detection"
+                        continue
 
-                    state = "shooting"
+                    # The sentinel move towards the entity
+                    if np.sqrt(np.sum((current_shooting_pos - info["pos"])**2)) > 25:
+                        state = "mooving"
+                    else:
+                        state = "shooting"
+                case "mooving":
+                    shooting_yaw, shooting_pitch = calculate_angle(current_shooting_pos, info["pos"])
+                    mc.turn(shooting_yaw - info["yaw"], 1)
+                    _, info = mc.step(ticks=20, forward=True)
+                    mc.stop()
+                    current_shooting_pos = get_entity_next_position(
+                        20, current_shooting_pos, current_target_velocity
+                    )
+                    state = "tracking"
                 case "shooting":
-                    info = mc.ping()
-                    shooting_yaw, shooting_pitch = calculate_angle(current_shooting_pos)
+                    _, info = mc.step(ticks=20, use=True)
+                    shooting_yaw, shooting_pitch = calculate_angle(current_shooting_pos, info["pos"])
 
                     velocity_0 = angle_to_velocity(shooting_yaw, shooting_pitch, 3)
                     ticks = get_tick(
                         velocity_0,
                         np.sqrt(
-                            current_shooting_pos[0] ** 2 + current_shooting_pos[2] ** 2
+                            (current_shooting_pos[0]-info["pos"][0]) ** 2 + (current_shooting_pos[2]-info["pos"][2]) ** 2
                         ),
                     )
 
                     shooting_yaw, shooting_pitch = calculate_angle(
                         get_entity_next_position(
                             ticks, current_shooting_pos, current_target_velocity
-                        )
+                        ), info["pos"]
                     )
 
                     mc.step(
@@ -100,7 +116,7 @@ def main():
                         use=True,
                     )
                     mc.step(ticks=20)
-                    mc.turn(15, 10)
+                    mc.turn(45, 10)
                     state = "detection"
 
 
