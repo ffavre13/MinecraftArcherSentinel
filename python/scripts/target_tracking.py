@@ -3,62 +3,41 @@ import numpy as np
 import torch
 from PIL import Image
 from scripts.points_2d_to_3d import transform_2d_to_3d
-from scripts.utils import CNN, get_best_prediction, get_iou_score, get_prediction
+from scripts.utils import (
+    CNN,
+    get_best_prediction,
+    get_bounding_box,
+    get_dist_score,
+    get_prediction,
+)
 
 
 def get_entity_next_position(num_tick, current_pos, velocity):
     return current_pos + num_tick * velocity
 
 
-def predict_entity_position(
-    entity_before, entity_now, yaw_before, yaw_now, pitch_before, pitch_now, tick
-):
-    entity_pos_before = transform_2d_to_3d(
-        [entity_before[1], entity_before[2]], entity_before[5], yaw_before, pitch_before
-    )
-    entity_pos_now = transform_2d_to_3d(
-        [entity_now[1], entity_now[2]], entity_now[5], yaw_now, pitch_now
-    )
-    velocity = entity_pos_now - entity_pos_before
-
-    predicted_position = get_entity_next_position(tick, entity_pos_now, velocity)
-    return predicted_position
-
-
-def track_target(model, current_target, new_image):
+def track_target(model, current_3d_pos, new_image, max_dist, yaw, pitch):
     possible_targets = get_prediction(model, new_image)
-    bounding_box1 = [
-        (
-            current_target[2][1] - current_target[2][3] / 2,
-            current_target[2][2] - current_target[2][4] / 2,
-        ),
-        (
-            current_target[2][1] + current_target[2][3] / 2,
-            current_target[2][2] + current_target[2][4] / 2,
-        ),
-    ]
 
-    best_score = -1
-    best_target = possible_targets[0]
+    best_score = max_dist
+    best_target = None
+    best_3d_pos = None
 
     for target in possible_targets:
-        bounding_box2 = [
-            (
-                target[2][1] - target[2][3] / 2,
-                target[2][2] - target[2][4] / 2,
-            ),
-            (
-                target[2][1] + target[2][3] / 2,
-                target[2][2] + target[2][4] / 2,
-            ),
-        ]
-        current_score = get_iou_score(bounding_box1, bounding_box2)
+        target_3d_pos = transform_2d_to_3d(
+            [target[2][1], target[2][2]], target[2][5], yaw, pitch
+        )
+        current_score = get_dist_score(
+            current_3d_pos,
+            target_3d_pos,
+        )
 
-        if current_score > best_score:
+        if current_score < best_score:
             best_score = current_score
-            best_target = target
+            best_target = target[2]
+            best_3d_pos = target_3d_pos
 
-    return best_target
+    return best_target, best_3d_pos
 
 
 if __name__ == "__main__":
@@ -75,15 +54,17 @@ if __name__ == "__main__":
     # Select the best target
     best_target = get_best_prediction(possible_targets)
 
+    # Draw the selected target
+    p1, p2 = get_bounding_box(best_target[2])
     annoted_image = cv2.rectangle(
         current_image,
         [
-            int(best_target[2][1] - best_target[2][3] / 2),
-            int(best_target[2][2] - best_target[2][4] / 2),
+            int(p1[0]),
+            int(p1[1]),
         ],
         [
-            int(best_target[2][1] + best_target[2][3] / 2),
-            int(best_target[2][2] + best_target[2][4] / 2),
+            int(p2[0]),
+            int(p2[1]),
         ],
         (255, 0, 0),
         1,
@@ -93,38 +74,52 @@ if __name__ == "__main__":
         cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
     )
 
-    yaw = -60
-    pitch = 3.2
-    last_target = best_target
+    yaw = -60.4
+    pitch = -1.8
+    max_dist = 2
 
-    for i in range(1, 60):
+    target = best_target[2]
+    target_3d_pos = transform_2d_to_3d([target[1], target[2]], target[5], yaw, pitch)
+    velocity = np.array([0,0,0])
+
+    for i in range(1, 10):
         # Write tracking
         image = np.array(Image.open(f"frames/tests/tracking/{i}.png"))
-        best_target = track_target(model, best_target, image)
-        annoted_image = cv2.rectangle(
-            image,
-            [
-                int(best_target[2][1] - best_target[2][3] / 2),
-                int(best_target[2][2] - best_target[2][4] / 2),
-            ],
-            [
-                int(best_target[2][1] + best_target[2][3] / 2),
-                int(best_target[2][2] + best_target[2][4] / 2),
-            ],
-            (255, 0, 0),
-            1,
-        )
-        cv2.imwrite(
-            f"frames/tests/tracking/annoted_{i}.png",
-            cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
+
+        # Predict new position
+        predicted_3d_pos = get_entity_next_position(1, target_3d_pos, velocity)
+
+        # Mesure the next position
+        best_target, best_3d_pos = track_target(
+            model, predicted_3d_pos, image, max_dist, yaw, pitch
         )
 
         # Predicte next position
-        current_position = transform_2d_to_3d(
-            [best_target[2][1], best_target[2][2]], best_target[2][5], yaw, pitch
-        )
-        print(i)
-        print("current_position:", current_position)
-        predicted_position = predict_entity_position(last_target[2], best_target[2], yaw, yaw, pitch, pitch, 1)
-        print("predicted_position:", predicted_position)
-        last_target = best_target
+        if best_target is not None:
+            target = best_target
+            velocity = best_3d_pos - target_3d_pos
+            target_3d_pos = best_3d_pos
+
+            # Display
+            p1, p2 = get_bounding_box(target)
+            annoted_image = cv2.rectangle(
+                image,
+                [
+                    int(p1[0]),
+                    int(p1[1]),
+                ],
+                [
+                    int(p2[0]),
+                    int(p2[1]),
+                ],
+                (255, 0, 0),
+                1,
+            )
+            cv2.imwrite(
+                f"frames/tests/tracking/annoted_{i}.png",
+                cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
+            )
+
+        else:
+            velocity = predicted_3d_pos - target_3d_pos
+            target_3d_pos = predicted_3d_pos
