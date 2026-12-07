@@ -103,7 +103,7 @@ def main():
         epoch_loss_bce = 0.0
         epoch_loss_ciou = 0.0
         epoch_loss_mse = 0.0
-        for inputs, labels in train_loader:
+        for inputs, labels in tqdm(train_loader):
             optimizer.zero_grad()
 
             outputs = model(inputs)

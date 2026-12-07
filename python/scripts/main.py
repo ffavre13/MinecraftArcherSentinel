@@ -258,14 +258,12 @@ def main(evaluate=False):
                             )
                             if len(tmp_entites) != len(current_entites):
                                 hit_rate = (hit_rate[0] + 1, hit_rate[1] + 1)
-                                print("H")
                             else:
                                 hit = False
 
                                 for e1 in current_entites:
                                     for e2 in tmp_entites:
                                         if e1.id == e2.id and e1.health != e2.health:
-                                            print("HH")
                                             hit = True
 
                                 if hit:

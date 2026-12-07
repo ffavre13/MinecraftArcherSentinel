@@ -32,6 +32,12 @@ class CNN(nn.Module):
             in_channels=32, out_channels=64, kernel_size=5, stride=1, padding=2
         )
         self.conv4 = nn.Conv2d(
+            in_channels=64, out_channels=64, kernel_size=5, stride=1, padding=2
+        )
+        self.conv5 = nn.Conv2d(
+            in_channels=64, out_channels=64, kernel_size=5, stride=1, padding=2
+        )
+        self.conv6 = nn.Conv2d(
             in_channels=64,
             out_channels=NUM_LABEL_FEATURE + len(CLASS_ENTITIES),
             kernel_size=1,
@@ -46,7 +52,9 @@ class CNN(nn.Module):
         x = self.pool(F.relu(self.conv1(x)))
         x = self.pool(F.relu(self.conv2(x)))
         x = self.pool(F.relu(self.conv3(x)))
-        x = self.conv4(x)
+        x = F.relu(self.conv4(x))
+        x = F.relu(self.conv5(x))
+        x = self.conv6(x)
         x = x.permute(0, 3, 2, 1)
         x[:, :, :, 1:NUM_LABEL_FEATURE] = torch.sigmoid(x[:, :, :, 1:NUM_LABEL_FEATURE])
         # [N_batch, line(144), columns(256), channles(7)]
@@ -139,7 +147,7 @@ def non_max_suppression(possible_targets):
     return possible_targets
 
 
-def get_prediction(model, image):
+def get_prediction(model, image, treshold=0.95):
     input_tensor = torch.FloatTensor(image)
     input_tensor = input_tensor.unsqueeze(0)
 
@@ -152,7 +160,7 @@ def get_prediction(model, image):
     for y in range(len(output)):
         for x in range(len(output[0])):
             output[y, x, 0] = round(output[y, x, 0], 3)
-            if output[y, x, 0] > 0.95:
+            if output[y, x, 0] >= treshold:
                 output[y, x, 1] = (output[y, x, 1] + x) * GRID_SIZE_PX
                 output[y, x, 2] = (output[y, x, 2] + y) * GRID_SIZE_PX
                 output[y, x, 3] = output[y, x, 3] * WIDTH
