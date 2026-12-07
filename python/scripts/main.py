@@ -14,6 +14,7 @@ from scripts.utils import CNN, get_best_prediction, get_prediction
 
 # https://www.luisllamas.es/en/kalman-filter-tracking-opencv/
 # https://docs.opencv.org/3.4.4/dd/d6a/classcv_1_1KalmanFilter.html
+# https://kalmanfilter.net
 def init_kalman(x, y, z):
     kalman = cv2.KalmanFilter(6, 3)
     kalman.statePost = np.array([[x], [y], [z], [0], [0], [0]], dtype=np.float32)
@@ -284,8 +285,8 @@ def main(evaluate=False):
                     for key in labels
                 ]
                 plt.bar(labels, data)
-                plt.title("Time taken by each part")
-                plt.xlabel("Part name")
+                plt.title("Time taken by each state")
+                plt.xlabel("State name")
                 plt.ylabel("Time [s]")
                 plt.savefig("frames/metrics/time.png")
                 plt.clf()

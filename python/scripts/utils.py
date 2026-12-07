@@ -120,15 +120,16 @@ class CustomLoss(nn.Module):
 
         return loss, losses
 
+
 def non_max_suppression(possible_targets):
     current_index = 0
     while current_index < len(possible_targets):
         current_p1, current_p2 = get_bounding_box(possible_targets[current_index][2])
-        current_possible_targets = possible_targets[:current_index+1]
-        
-        for target in possible_targets[current_index+1:]:
+        current_possible_targets = possible_targets[: current_index + 1]
+
+        for target in possible_targets[current_index + 1 :]:
             p1, p2 = get_bounding_box(target[2])
-            score = get_iou_score([p1,p2], [current_p1,current_p2])
+            score = get_iou_score([p1, p2], [current_p1, current_p2])
             if score < 0.05:
                 current_possible_targets.append(target)
 
@@ -136,7 +137,7 @@ def non_max_suppression(possible_targets):
         current_index += 1
 
     return possible_targets
-        
+
 
 def get_prediction(model, image):
     input_tensor = torch.FloatTensor(image)
@@ -197,12 +198,16 @@ def get_iou_score(b1, b2):
 
     return area_intersection / (area_b1 + area_b2 - area_intersection)
 
+
 def get_dist_score(c1, c2):
-    return np.sqrt(np.sum((c1-c2)**2))
+    return np.sqrt(np.sum((c1 - c2) ** 2))
+
 
 def get_bounding_box(entity):
-    return [entity[1] - entity[3] / 2, entity[2] - entity[4] / 2] ,[entity[1] + entity[3] / 2, entity[2] + entity[4] / 2]
-
+    return [entity[1] - entity[3] / 2, entity[2] - entity[4] / 2], [
+        entity[1] + entity[3] / 2,
+        entity[2] + entity[4] / 2,
+    ]
 
 
 def rotation_y(yaw):
