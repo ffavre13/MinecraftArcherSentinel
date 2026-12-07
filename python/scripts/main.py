@@ -1,12 +1,12 @@
+import time
+
 import cv2
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from mcbot import MinecraftClient
 from scripts.arrow import angle_to_velocity, calculate_angle, get_tick
-from scripts.constantes import (
-    HEIGHT,
-    WIDTH,
-)
+from scripts.constantes import CLASS_ENTITIES, HEIGHT, WIDTH
 from scripts.points_2d_to_3d import transform_2d_to_3d
 from scripts.target_tracking import track_target
 from scripts.utils import CNN, get_best_prediction, get_prediction
@@ -49,9 +49,9 @@ def init_kalman(x, y, z):
     )
     kalman.measurementNoiseCov = np.array(
         [
-            np.array([25, 0, 0]),
-            np.array([0, 25, 0]),
-            np.array([0, 0, 25]),
+            np.array([255, 0, 0]),
+            np.array([0, 255, 0]),
+            np.array([0, 0, 255]),
         ],
         dtype=np.float32,
     )
@@ -69,7 +69,7 @@ def init_kalman(x, y, z):
     return kalman
 
 
-def main():
+def main(evaluate=False):
     with MinecraftClient() as mc:
         _ = mc.wait_for_world()
         mc.config(width=WIDTH, height=HEIGHT)
@@ -82,152 +82,223 @@ def main():
         current_shooting_pos = None
         kalman = None
         state = "detection"
-        while True:
-            print("State:", state)
-            match state:
-                case "detection":
-                    image, _ = mc.step(ticks=1, frame=True)
-                    possible_targets = get_prediction(model, image)
 
-                    if len(possible_targets) == 0:
-                        mc.step(20, yaw=45)
-                    else:
-                        current_target = get_best_prediction(possible_targets)[2]
+        times = {"detection": [], "tracking": [], "mooving": [], "shooting": []}
 
-                        annoted_image = cv2.circle(
-                            image.copy(),
-                            [int(current_target[1]), int(current_target[2])],
-                            3,
-                            (255, 0, 0),
-                            -1,
-                        )
-                        cv2.imwrite(
-                            "frames/tests/target_annoted.png",
-                            cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
+        current_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
+        hit_rate = (0, 0)
+        try:
+            while True:
+                print("[INFO] - State:", state)
+                match state:
+                    case "detection":
+                        start_time = time.time()
+                        mc.select_block("arrow", 1)
+                        mc.select_block("bow", 0)
+
+                        image, info = mc.step(ticks=1, frame=True)
+                        possible_targets = get_prediction(model, image)
+
+                        if len(possible_targets) == 0:
+                            mc.step(20, yaw=45, pitch=-info["pitch"])
+                        else:
+                            current_target = get_best_prediction(possible_targets)[2]
+
+                            annoted_image = cv2.circle(
+                                image.copy(),
+                                [int(current_target[1]), int(current_target[2])],
+                                3,
+                                (255, 0, 0),
+                                -1,
+                            )
+                            cv2.imwrite(
+                                "frames/tests/target_annoted.png",
+                                cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
+                            )
+
+                            info = mc.ping()
+                            current_shooting_pos = transform_2d_to_3d(
+                                [current_target[1], current_target[2]],
+                                current_target[5],
+                                info["yaw"],
+                                info["pitch"],
+                                info["pos"],
+                            )
+
+                            kalman = init_kalman(
+                                current_shooting_pos[0],
+                                current_shooting_pos[1],
+                                current_shooting_pos[2],
+                            )
+
+                            state = "tracking"
+                            times["detection"].append(time.time() - start_time)
+                    case "tracking":
+                        start_time = time.time()
+
+                        number_frames_without_detection = 0
+
+                        for _ in range(20):
+                            image, info = mc.step(ticks=1, frame=True, use=True)
+                            prediction = kalman.predict()
+                            current_shooting_pos = np.array(
+                                [prediction[0][0], prediction[1][0], prediction[2][0]]
+                            )
+                            # print("[DEGUG] - shooting pos:", current_shooting_pos)
+                            best_target, best_3d_pos = track_target(
+                                model,
+                                current_shooting_pos,
+                                image,
+                                7,
+                                info["yaw"],
+                                info["pitch"],
+                                info["pos"],
+                            )
+
+                            if best_3d_pos is not None:
+                                kalman.correct(
+                                    np.array(
+                                        [
+                                            [best_3d_pos[0]],
+                                            [best_3d_pos[1]],
+                                            [best_3d_pos[2]],
+                                        ],
+                                        dtype=np.float32,
+                                    )
+                                )
+                                current_target = best_target
+                                number_frames_without_detection = 0
+                            else:
+                                number_frames_without_detection += 1
+
+                        prediction = kalman.statePost
+                        current_shooting_pos = np.array(
+                            [prediction[0][0], prediction[1][0], prediction[2][0]]
                         )
 
-                        info = mc.ping()
-                        current_shooting_pos = transform_2d_to_3d(
-                            [current_target[1], current_target[2]],
-                            current_target[5],
-                            info["yaw"],
-                            info["pitch"],
-                            info["pos"],
-                        )
+                        if number_frames_without_detection > 5:
+                            state = "detection"
+                        else:
+                            # The sentinel move towards the entity
+                            if (
+                                np.sqrt(
+                                    np.sum((current_shooting_pos - info["pos"]) ** 2)
+                                )
+                                > 25
+                            ):
+                                state = "mooving"
+                            else:
+                                state = "shooting"
 
-                        kalman = init_kalman(
-                            current_shooting_pos[0],
-                            current_shooting_pos[1],
-                            current_shooting_pos[2],
+                        times["tracking"].append(time.time() - start_time)
+                    case "mooving":
+                        start_time = time.time()
+
+                        mc.select_block("arrow", 1)
+                        mc.select_block("bow", 0)
+
+                        shooting_yaw, shooting_pitch = calculate_angle(
+                            current_shooting_pos, info["pos"]
                         )
+                        mc.turn(shooting_yaw - info["yaw"], 1)
+                        _, info = mc.step(
+                            ticks=20, forward=True, jump=True, sprint=True
+                        )
+                        mc.stop()
+
+                        for _ in range(20):
+                            prediction = kalman.predict()
+                            current_shooting_pos = np.array(
+                                [prediction[0][0], prediction[1][0], prediction[2][0]]
+                            )
 
                         state = "tracking"
-                case "tracking":
-                    number_frames_without_detection = 0
-
-                    for _ in range(10):
-                        image, info = mc.step(ticks=1, frame=True)
-                        prediction = kalman.predict()
-                        current_shooting_pos = np.array(
-                            [prediction[0][0], prediction[1][0], prediction[2][0]]
+                        times["mooving"].append(time.time() - start_time)
+                    case "shooting":
+                        start_time = time.time()
+                        shooting_yaw, shooting_pitch = calculate_angle(
+                            current_shooting_pos, info["pos"]
                         )
 
-                        best_target, best_3d_pos = track_target(
-                            model,
-                            current_shooting_pos,
-                            image,
-                            7,
-                            info["yaw"],
-                            info["pitch"],
-                            info["pos"],
-                        )
-
-                        if best_3d_pos is not None:
-                            kalman.correct(
-                                np.array(
-                                    [
-                                        [best_3d_pos[0]],
-                                        [best_3d_pos[1]],
-                                        [best_3d_pos[2]],
-                                    ],
-                                    dtype=np.float32,
-                                )
-                            )
-                            current_target = best_target
-                            number_frames_without_detection = 0
-                        else:
-                            number_frames_without_detection += 1
-
-                    prediction = kalman.statePost
-                    current_shooting_pos = np.array(
-                        [prediction[0][0], prediction[1][0], prediction[2][0]]
-                    )
-
-                    if number_frames_without_detection > 5:
-                        state = "detection"
-                    else:
-                        # The sentinel move towards the entity
-                        if (
-                            np.sqrt(np.sum((current_shooting_pos - info["pos"]) ** 2))
-                            > 25
-                        ):
-                            state = "shooting"
-                        else:
-                            state = "shooting"
-                case "mooving":
-                    shooting_yaw, shooting_pitch = calculate_angle(
-                        current_shooting_pos, info["pos"]
-                    )
-                    mc.turn(shooting_yaw - info["yaw"], 1)
-                    _, info = mc.step(ticks=20, forward=True)
-                    mc.stop()
-
-                    for _ in range(20):
-                        prediction = kalman.predict()
-                        current_shooting_pos = np.array(
-                            [prediction[0][0], prediction[1][0], prediction[2][0]]
-                        )
-
-                    state = "tracking"
-                case "shooting":
-                    _, info = mc.step(ticks=20, use=True)
-                    shooting_yaw, shooting_pitch = calculate_angle(
-                        current_shooting_pos, info["pos"]
-                    )
-
-                    velocity_0 = angle_to_velocity(shooting_yaw, shooting_pitch, 3)
-                    ticks = (
-                        get_tick(
+                        velocity_0 = angle_to_velocity(shooting_yaw, shooting_pitch, 3)
+                        ticks = get_tick(
                             velocity_0,
                             np.sqrt(
                                 (current_shooting_pos[0] - info["pos"][0]) ** 2
                                 + (current_shooting_pos[2] - info["pos"][2]) ** 2
                             ),
                         )
-                        + 20
-                    )
 
-                    for _ in range(int(ticks)):
-                        prediction = kalman.predict()
-                        current_shooting_pos = np.array(
-                            [prediction[0][0], prediction[1][0], prediction[2][0]]
+                        for _ in range(int(ticks)):
+                            prediction = kalman.predict()
+                            current_shooting_pos = np.array(
+                                [prediction[0][0], prediction[1][0], prediction[2][0]]
+                            )
+
+                        shooting_yaw, shooting_pitch = calculate_angle(
+                            current_shooting_pos,
+                            info["pos"],
                         )
 
-                    shooting_yaw, shooting_pitch = calculate_angle(
-                        current_shooting_pos,
-                        info["pos"],
-                    )
+                        mc.step(
+                            ticks=1,
+                            yaw=shooting_yaw - info["yaw"],
+                            pitch=shooting_pitch - info["pitch"],
+                            use=True,
+                        )
+                        times["shooting"].append(time.time() - start_time)
 
-                    mc.step(
-                        ticks=1,
-                        yaw=shooting_yaw - info["yaw"],
-                        pitch=shooting_pitch - info["pitch"],
-                        use=True,
-                    )
-                    mc.step(ticks=20)
-                    mc.turn(45, 10)
-                    state = "detection"
+                        mc.step(ticks=20)
+                        mc.step(20, yaw=45, pitch=-shooting_pitch)
+
+                        if evaluate:
+                            tmp_entites = mc.get_entities(
+                                radius=125, types=CLASS_ENTITIES
+                            )
+                            if len(tmp_entites) != len(current_entites):
+                                hit_rate = (hit_rate[0] + 1, hit_rate[1] + 1)
+                                print("H")
+                            else:
+                                hit = False
+
+                                for e1 in current_entites:
+                                    for e2 in tmp_entites:
+                                        if e1.id == e2.id and e1.health != e2.health:
+                                            print("HH")
+                                            hit = True
+
+                                if hit:
+                                    hit_rate = (hit_rate[0] + 1, hit_rate[1] + 1)
+                                else:
+                                    hit_rate = (hit_rate[0], hit_rate[1] + 1)
+
+                            current_entites = tmp_entites
+                        state = "detection"
+        except KeyboardInterrupt:
+            if evaluate:
+                print("[INFO] - saving metrics ...")
+                # Time
+                labels = list(times.keys())
+                data = [
+                    np.median(times[key]) if len(times[key]) > 0 else 0
+                    for key in labels
+                ]
+                plt.bar(labels, data)
+                plt.title("Time taken by each part")
+                plt.xlabel("Part name")
+                plt.ylabel("Time [s]")
+                plt.savefig("frames/metrics/time.png")
+                plt.clf()
+                # hit rate
+                labels = ["hit", "total"]
+                plt.bar(labels, hit_rate)
+                plt.title("Hit rate")
+                plt.ylabel("Number of shot")
+                plt.savefig("frames/metrics/hitrate.png")
+            else:
+                print("[INFO] - stopping the sentinel ...")
 
 
 if __name__ == "__main__":
-    main()
+    evaluate = True
+    main(evaluate)

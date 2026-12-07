@@ -151,7 +151,7 @@ def get_prediction(model, image):
     for y in range(len(output)):
         for x in range(len(output[0])):
             output[y, x, 0] = round(output[y, x, 0], 3)
-            if output[y, x, 0] > 0.6:
+            if output[y, x, 0] > 0.95:
                 output[y, x, 1] = (output[y, x, 1] + x) * GRID_SIZE_PX
                 output[y, x, 2] = (output[y, x, 2] + y) * GRID_SIZE_PX
                 output[y, x, 3] = output[y, x, 3] * WIDTH
