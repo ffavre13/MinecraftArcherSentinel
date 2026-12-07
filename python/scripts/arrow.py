@@ -1,6 +1,6 @@
 import numpy as np
 from mcbot import MinecraftClient
-from scripts.constantes import CLASS_ENTITIES, ENTITIES_RADIUS
+from scripts.constantes import CLASS_ENTITIES, ENTITIES_RADIUS, SPAWN_HEIGHT
 from scripts.utils import rotation_x, rotation_y
 
 
@@ -65,8 +65,12 @@ def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity
 
 # https://minecraft.wiki/w/Arrow
 def calculate_angle(target_pos, player_pos=None):
-    if player_pos is not None:
-        target_pos = target_pos - player_pos
+    if player_pos is None:
+        player_pos = np.array([0.0,0.0,0.0])
+
+    player_pos = player_pos + np.array([0,SPAWN_HEIGHT,0])
+
+    target_pos = target_pos - player_pos
     norm_velocity_0 = 3
     drag = 0.99
     gravity = np.array([0, 0.05, 0])
@@ -91,7 +95,14 @@ def calculate_angle(target_pos, player_pos=None):
     return yaw, pitch
 
 
-if __name__ == "__main__":
+if __name__ == "__main__": 
+
+    player_pos = np.array([173, 73, -437])
+    target_pos = np.array([154, 73,-437])
+    test_pitch = 1.0
+    test_yaw = 90.0
+    print(calculate_angle(target_pos, player_pos))
+
     with MinecraftClient() as mc:
         info = mc.wait_for_world()
         for _ in range(10):

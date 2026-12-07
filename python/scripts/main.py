@@ -8,8 +8,65 @@ from scripts.constantes import (
     WIDTH,
 )
 from scripts.points_2d_to_3d import transform_2d_to_3d
-from scripts.target_tracking import get_entity_next_position, track_target
+from scripts.target_tracking import track_target
 from scripts.utils import CNN, get_best_prediction, get_prediction
+
+
+# https://www.luisllamas.es/en/kalman-filter-tracking-opencv/
+# https://docs.opencv.org/3.4.4/dd/d6a/classcv_1_1KalmanFilter.html
+def init_kalman(x, y, z):
+    kalman = cv2.KalmanFilter(6, 3)
+    kalman.statePost = np.array([[x], [y], [z], [0], [0], [0]], dtype=np.float32)
+    kalman.transitionMatrix = np.array(
+        [
+            np.array([1, 0, 0, 1, 0, 0]),
+            np.array([0, 1, 0, 0, 1, 0]),
+            np.array([0, 0, 1, 0, 0, 1]),
+            np.array([0, 0, 0, 1, 0, 0]),
+            np.array([0, 0, 0, 0, 1, 0]),
+            np.array([0, 0, 0, 0, 0, 1]),
+        ],
+        dtype=np.float32,
+    )
+    kalman.measurementMatrix = np.array(
+        [
+            np.array([1, 0, 0, 0, 0, 0]),
+            np.array([0, 1, 0, 0, 0, 0]),
+            np.array([0, 0, 1, 0, 0, 0]),
+        ],
+        dtype=np.float32,
+    )
+    kalman.processNoiseCov = np.array(
+        [
+            np.array([0.001, 0, 0, 0, 0, 0]),
+            np.array([0, 0.001, 0, 0, 0, 0]),
+            np.array([0, 0, 0.001, 0, 0, 0]),
+            np.array([0, 0, 0, 0.001, 0, 0]),
+            np.array([0, 0, 0, 0, 0.01, 0]),
+            np.array([0, 0, 0, 0, 0, 0.001]),
+        ],
+        dtype=np.float32,
+    )
+    kalman.measurementNoiseCov = np.array(
+        [
+            np.array([25, 0, 0]),
+            np.array([0, 25, 0]),
+            np.array([0, 0, 25]),
+        ],
+        dtype=np.float32,
+    )
+    kalman.errorCovPost = np.array(
+        [
+            np.array([25, 0, 0, 0, 0, 0]),
+            np.array([0, 25, 0, 0, 0, 0]),
+            np.array([0, 0, 25, 0, 0, 0]),
+            np.array([0, 0, 0, 1, 0, 0]),
+            np.array([0, 0, 0, 0, 1, 0]),
+            np.array([0, 0, 0, 0, 0, 1]),
+        ],
+        dtype=np.float32,
+    )
+    return kalman
 
 
 def main():
@@ -22,11 +79,11 @@ def main():
         )
         model.eval()
 
-        current_target = None
         current_shooting_pos = None
-        current_target_velocity = np.array([0, 0, 0])
+        kalman = None
         state = "detection"
         while True:
+            print("State:", state)
             match state:
                 case "detection":
                     image, _ = mc.step(ticks=1, frame=True)
@@ -55,58 +112,110 @@ def main():
                             current_target[5],
                             info["yaw"],
                             info["pitch"],
-                            info["pos"]
+                            info["pos"],
                         )
+
+                        kalman = init_kalman(
+                            current_shooting_pos[0],
+                            current_shooting_pos[1],
+                            current_shooting_pos[2],
+                        )
+
                         state = "tracking"
                 case "tracking":
-                    image, info = mc.step(ticks=1, frame=True)
-                    best_target, best_3d_pos = track_target(
-                        model,
-                        current_shooting_pos,
-                        image,
-                        2,
-                        info["yaw"],
-                        info["pitch"],
-                        info["pos"]
-                    )
-                    if best_3d_pos is not None:
-                        current_target_velocity = best_3d_pos - current_shooting_pos
-                        current_shooting_pos = best_3d_pos
-                        current_target = best_target
-                    else:
-                        state="detection"
-                        continue
+                    number_frames_without_detection = 0
 
-                    # The sentinel move towards the entity
-                    if np.sqrt(np.sum((current_shooting_pos - info["pos"])**2)) > 25:
-                        state = "mooving"
+                    for _ in range(10):
+                        image, info = mc.step(ticks=1, frame=True)
+                        prediction = kalman.predict()
+                        current_shooting_pos = np.array(
+                            [prediction[0][0], prediction[1][0], prediction[2][0]]
+                        )
+
+                        best_target, best_3d_pos = track_target(
+                            model,
+                            current_shooting_pos,
+                            image,
+                            7,
+                            info["yaw"],
+                            info["pitch"],
+                            info["pos"],
+                        )
+
+                        if best_3d_pos is not None:
+                            kalman.correct(
+                                np.array(
+                                    [
+                                        [best_3d_pos[0]],
+                                        [best_3d_pos[1]],
+                                        [best_3d_pos[2]],
+                                    ],
+                                    dtype=np.float32,
+                                )
+                            )
+                            current_target = best_target
+                            number_frames_without_detection = 0
+                        else:
+                            number_frames_without_detection += 1
+
+                    prediction = kalman.statePost
+                    current_shooting_pos = np.array(
+                        [prediction[0][0], prediction[1][0], prediction[2][0]]
+                    )
+
+                    if number_frames_without_detection > 5:
+                        state = "detection"
                     else:
-                        state = "shooting"
+                        # The sentinel move towards the entity
+                        if (
+                            np.sqrt(np.sum((current_shooting_pos - info["pos"]) ** 2))
+                            > 25
+                        ):
+                            state = "shooting"
+                        else:
+                            state = "shooting"
                 case "mooving":
-                    shooting_yaw, shooting_pitch = calculate_angle(current_shooting_pos, info["pos"])
+                    shooting_yaw, shooting_pitch = calculate_angle(
+                        current_shooting_pos, info["pos"]
+                    )
                     mc.turn(shooting_yaw - info["yaw"], 1)
                     _, info = mc.step(ticks=20, forward=True)
                     mc.stop()
-                    current_shooting_pos = get_entity_next_position(
-                        20, current_shooting_pos, current_target_velocity
-                    )
+
+                    for _ in range(20):
+                        prediction = kalman.predict()
+                        current_shooting_pos = np.array(
+                            [prediction[0][0], prediction[1][0], prediction[2][0]]
+                        )
+
                     state = "tracking"
                 case "shooting":
                     _, info = mc.step(ticks=20, use=True)
-                    shooting_yaw, shooting_pitch = calculate_angle(current_shooting_pos, info["pos"])
-
-                    velocity_0 = angle_to_velocity(shooting_yaw, shooting_pitch, 3)
-                    ticks = get_tick(
-                        velocity_0,
-                        np.sqrt(
-                            (current_shooting_pos[0]-info["pos"][0]) ** 2 + (current_shooting_pos[2]-info["pos"][2]) ** 2
-                        ),
+                    shooting_yaw, shooting_pitch = calculate_angle(
+                        current_shooting_pos, info["pos"]
                     )
 
+                    velocity_0 = angle_to_velocity(shooting_yaw, shooting_pitch, 3)
+                    ticks = (
+                        get_tick(
+                            velocity_0,
+                            np.sqrt(
+                                (current_shooting_pos[0] - info["pos"][0]) ** 2
+                                + (current_shooting_pos[2] - info["pos"][2]) ** 2
+                            ),
+                        )
+                        + 20
+                    )
+
+                    for _ in range(int(ticks)):
+                        prediction = kalman.predict()
+                        current_shooting_pos = np.array(
+                            [prediction[0][0], prediction[1][0], prediction[2][0]]
+                        )
+
                     shooting_yaw, shooting_pitch = calculate_angle(
-                        get_entity_next_position(
-                            ticks, current_shooting_pos, current_target_velocity
-                        ), info["pos"]
+                        current_shooting_pos,
+                        info["pos"],
                     )
 
                     mc.step(

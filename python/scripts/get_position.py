@@ -28,7 +28,7 @@ def get_position(mc):
     z_axe = np.array([0, 0, 1])
     alpha = np.deg2rad(np.random.randint(-180, 181))
     distance = np.random.randint(1, 26)
-    height = np.array([0, np.random.randint(0, 11), 0])
+    height = np.array([0, np.random.randint(-1, 4), 0])
 
     # Calculate the new direction
     z_rotated = np.matmul(rotation_y(-alpha), z_axe)
