@@ -9,13 +9,17 @@ from scripts.arrow import angle_to_velocity, calculate_angle, get_tick
 from scripts.constantes import CLASS_ENTITIES, HEIGHT, WIDTH
 from scripts.points_2d_to_3d import transform_2d_to_3d
 from scripts.target_tracking import track_target
-from scripts.utils import CNN, get_best_prediction, get_prediction
+from scripts.utils import (
+    CNN,
+    get_best_prediction_dist,
+    get_prediction,
+)
 
 
 # https://www.luisllamas.es/en/kalman-filter-tracking-opencv/
 # https://docs.opencv.org/3.4.4/dd/d6a/classcv_1_1KalmanFilter.html
 # https://kalmanfilter.net
-def init_kalman(x, y, z):
+def init_kalman(x, y, z, pred_dist):
     kalman = cv2.KalmanFilter(6, 3)
     kalman.statePost = np.array([[x], [y], [z], [0], [0], [0]], dtype=np.float32)
     kalman.transitionMatrix = np.array(
@@ -50,17 +54,17 @@ def init_kalman(x, y, z):
     )
     kalman.measurementNoiseCov = np.array(
         [
-            np.array([255, 0, 0]),
-            np.array([0, 255, 0]),
-            np.array([0, 0, 255]),
+            np.array([(1/4*pred_dist)**2, 0, 0]),
+            np.array([0, (1/4*pred_dist)**2, 0]),
+            np.array([0, 0, (1/4*pred_dist)**2]),
         ],
         dtype=np.float32,
     )
     kalman.errorCovPost = np.array(
         [
-            np.array([25, 0, 0, 0, 0, 0]),
-            np.array([0, 25, 0, 0, 0, 0]),
-            np.array([0, 0, 25, 0, 0, 0]),
+            np.array([(1/4*pred_dist)**2, 0, 0, 0, 0, 0]),
+            np.array([0, (1/4*pred_dist)**2, 0, 0, 0, 0]),
+            np.array([0, 0, (1/4*pred_dist)**2, 0, 0, 0]),
             np.array([0, 0, 0, 1, 0, 0]),
             np.array([0, 0, 0, 0, 1, 0]),
             np.array([0, 0, 0, 0, 0, 1]),
@@ -82,6 +86,7 @@ def main(evaluate=False):
 
         current_shooting_pos = None
         kalman = None
+        current_target = None
         state = "detection"
 
         times = {"detection": [], "tracking": [], "mooving": [], "shooting": []}
@@ -103,7 +108,9 @@ def main(evaluate=False):
                         if len(possible_targets) == 0:
                             mc.step(20, yaw=45, pitch=-info["pitch"])
                         else:
-                            current_target = get_best_prediction(possible_targets)[2]
+                            current_target = get_best_prediction_dist(possible_targets)[
+                                2
+                            ]
 
                             annoted_image = cv2.circle(
                                 image.copy(),
@@ -130,6 +137,7 @@ def main(evaluate=False):
                                 current_shooting_pos[0],
                                 current_shooting_pos[1],
                                 current_shooting_pos[2],
+                                current_target[5]
                             )
 
                             state = "tracking"
@@ -150,7 +158,7 @@ def main(evaluate=False):
                                 model,
                                 current_shooting_pos,
                                 image,
-                                7,
+                                current_target[5],
                                 info["yaw"],
                                 info["pitch"],
                                 info["pos"],
@@ -185,7 +193,7 @@ def main(evaluate=False):
                                 np.sqrt(
                                     np.sum((current_shooting_pos - info["pos"]) ** 2)
                                 )
-                                > 25
+                                > 20
                             ):
                                 state = "mooving"
                             else:
@@ -299,5 +307,5 @@ def main(evaluate=False):
 
 
 if __name__ == "__main__":
-    evaluate = True
+    evaluate = False
     main(evaluate)

@@ -27,7 +27,7 @@ def main():
         )
         model.eval()
         dist_errors = []
-        tresholds = [i / 100 for i in range(10, 101, 10)]
+        tresholds = [i / 100 for i in range(5, 101, 5)]
         true_positives = [0] * len(tresholds)
         false_positves = [0] * len(tresholds)
         false_negatives = [0] * len(tresholds)
@@ -69,7 +69,32 @@ def main():
                 current_hitbox(C, yaw, pitch)
                 hitboxes.append((e, current_hitbox))
 
-            for i, treshold in tqdm.tqdm(enumerate(tresholds)):
+            # Remove entity if it is behind another entity
+            real_hitboxes = hitboxes.copy()
+            for e1, h1 in hitboxes:
+                hb1 = h1.bounding_box
+                hb1 = get_bounding_box(
+                    np.array([0, hb1[0], hb1[1], hb1[2], hb1[3], 0, 0])
+                )
+                for e2, h2 in hitboxes:
+                    if e1.id != e2.id:
+                        hb2 = h2.bounding_box
+                        hb2 = get_bounding_box(
+                            np.array([0, hb2[0], hb2[1], hb2[2], hb2[3], 0, 0])
+                        )
+                        if (
+                            hb1[0][0] <= hb2[0][0]
+                            and hb1[1][0] >= hb2[1][0]
+                            and hb1[0][1] <= hb2[0][1]
+                            and hb1[1][1] >= hb2[1][1]
+                        ):
+                            for h in real_hitboxes:
+                                if h[0].id == e2.id:
+                                    real_hitboxes.remove(h)
+                                    break
+
+            hitboxes = real_hitboxes
+            for i, treshold in enumerate(tresholds):
                 possible_targets = get_prediction(model, image, treshold)
 
                 for e, h in hitboxes:
@@ -78,19 +103,19 @@ def main():
                         np.array([0, hb[0], hb[1], hb[2], hb[3], 0, 0])
                     )
                     dist = h.distance
-                    match_target = None
 
+                    match_target, best_iou_score = None, 0.1
                     for target in possible_targets:
                         pred_hb = get_bounding_box(target[2])
                         iou_score = get_iou_score(pred_hb, hb)
-                        if iou_score >= 0.5:
+                        if iou_score >= best_iou_score:
                             match_target = target
-                            possible_targets.remove(target)
-                            break
+                            best_iou_score = iou_score
 
                     if match_target is not None:
+                        possible_targets.remove(match_target)
                         if treshold == 0.9:
-                            dist_error = (dist, np.abs(dist - match_target[2][5]))
+                            dist_error = (dist, dist - match_target[2][5])
                             dist_errors.append(dist_error)
                         true_positives[i] += 1
                     else:
@@ -98,10 +123,24 @@ def main():
 
                 false_positves[i] += len(possible_targets)
 
-
-        recalls = [true_positives[i] / (true_positives[i] + false_negatives[i]) if true_positives[i] + false_negatives[i] != 0 else 0 for i in range(len(tresholds))]
-        precisions = [true_positives[i] / (true_positives[i] + false_positves[i]) if true_positives[i] + false_positves[i] != 0 else 0 for i in range(len(tresholds))]
-        f1_scores = [(2 * precisions[i] * recalls[i]) / (precisions[i] + recalls[i]) if precisions[i] + recalls[i] != 0 else 0 for i in range(len(tresholds))]
+        recalls = [
+            true_positives[i] / (true_positives[i] + false_negatives[i])
+            if true_positives[i] + false_negatives[i] != 0
+            else 0
+            for i in range(len(tresholds))
+        ]
+        precisions = [
+            true_positives[i] / (true_positives[i] + false_positves[i])
+            if true_positives[i] + false_positves[i] != 0
+            else 0
+            for i in range(len(tresholds))
+        ]
+        f1_scores = [
+            (2 * precisions[i] * recalls[i]) / (precisions[i] + recalls[i])
+            if precisions[i] + recalls[i] != 0
+            else 0
+            for i in range(len(tresholds))
+        ]
 
         # Detection perf
         plt.plot(tresholds, recalls, label="recall")
@@ -122,6 +161,17 @@ def main():
         plt.clf()
 
         # Distance error [blocks]
+        pred_dists = [real_dist - error for real_dist, error in dist_errors]
+        real_dists = [real_dist for real_dist, error in dist_errors]
+        plt.scatter(pred_dists, real_dists)
+        plt.plot([0, 50], [0, 50], "r")
+        plt.title("Pred distance vs real distance")
+        plt.xlabel("pred distance [blocks]")
+        plt.ylabel("real distance [blocks]")
+        plt.tight_layout()
+        plt.savefig("frames/metrics/distance_predvsreal.png")
+        plt.clf()
+
         min_dist = 0
         max_dist = 55
         bin_size = 5
@@ -140,7 +190,7 @@ def main():
         plt.bar(dists, bins)
         plt.title("absolute distance error vs real distance")
         plt.xlabel("real distance")
-        plt.ylabel("Absolute distance error [blocks]")
+        plt.ylabel("distance error [blocks] (real dist - pred dist)")
         plt.tight_layout()
         plt.savefig("frames/metrics/distance_error.png")
 

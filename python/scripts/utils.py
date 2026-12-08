@@ -147,7 +147,7 @@ def non_max_suppression(possible_targets):
     return possible_targets
 
 
-def get_prediction(model, image, treshold=0.95):
+def get_prediction(model, image, treshold=0.90):
     input_tensor = torch.FloatTensor(image)
     input_tensor = input_tensor.unsqueeze(0)
 
@@ -189,6 +189,24 @@ def get_best_prediction(possible_targets):
 
     return best_targets[0]
 
+def get_best_prediction_dist(possible_targets):
+    if len(possible_targets) == 0:
+        return None
+
+    # sort by distance
+    possible_targets = sorted(possible_targets, key=lambda x: x[2][5])
+
+    best_score = possible_targets[0][2][5]
+    best_targets = []
+
+    for target in possible_targets:
+        if target[2][5] == best_score:
+            best_targets.append(target)
+
+    # Sort by prediction
+    best_targets = sorted(best_targets, key=lambda x: x[2][0])
+
+    return best_targets[0]
 
 # bounding box = [p1 (top left), p2 (bot right)]
 def get_iou_score(b1, b2):
