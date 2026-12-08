@@ -8,8 +8,12 @@ from scripts.constantes import (
     DEFAULT_VY,
     ENTITIES_RADIUS,
     HEIGHT,
+    MAX_TRESHOLD,
+    MIN_TRESHOLD,
+    NUM_ITERATION,
     NUM_WAIT_TICKS,
     PLAYER_CAM_HEIGHT,
+    STEP_TRESHOLD,
     WIDTH,
 )
 from scripts.get_data import hitbox
@@ -27,12 +31,12 @@ def main():
         )
         model.eval()
         dist_errors = []
-        tresholds = [i / 100 for i in range(5, 101, 5)]
+        tresholds = [i / 100 for i in range(MIN_TRESHOLD, MAX_TRESHOLD, STEP_TRESHOLD)]
         true_positives = [0] * len(tresholds)
         false_positves = [0] * len(tresholds)
         false_negatives = [0] * len(tresholds)
 
-        for _ in tqdm.tqdm(range(100)):
+        for _ in tqdm.tqdm(range(NUM_ITERATION)):
             get_position(mc)
 
             _, info = mc.step(10)

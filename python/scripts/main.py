@@ -6,7 +6,15 @@ import numpy as np
 import torch
 from mcbot import MinecraftClient
 from scripts.arrow import angle_to_velocity, calculate_angle, get_tick
-from scripts.constantes import CLASS_ENTITIES, HEIGHT, WIDTH
+from scripts.constantes import (
+    CLASS_ENTITIES,
+    HEIGHT,
+    MIN_SHOOT_DIST,
+    NUM_BLOCK_PER_SEC,
+    NUM_FRAMES_WITHOUT_DETECTION,
+    TRACKING_TIME,
+    WIDTH,
+)
 from scripts.points_2d_to_3d import transform_2d_to_3d
 from scripts.target_tracking import track_target
 from scripts.utils import (
@@ -147,7 +155,7 @@ def main(evaluate=False):
 
                         number_frames_without_detection = 0
 
-                        for _ in range(20):
+                        for _ in range(TRACKING_TIME):
                             image, info = mc.step(ticks=1, frame=True, use=True)
                             prediction = kalman.predict()
                             current_shooting_pos = np.array(
@@ -185,11 +193,14 @@ def main(evaluate=False):
                             [prediction[0][0], prediction[1][0], prediction[2][0]]
                         )
 
-                        if number_frames_without_detection > 5:
+                        if (
+                            number_frames_without_detection
+                            > NUM_FRAMES_WITHOUT_DETECTION
+                        ):
                             state = "detection"
                         else:
                             # The sentinel move towards the entity
-                            if current_target[5] > 20:
+                            if current_target[5] > MIN_SHOOT_DIST:
                                 state = "mooving"
                             else:
                                 state = "shooting"
@@ -206,7 +217,11 @@ def main(evaluate=False):
                         )
                         mc.turn(shooting_yaw - info["yaw"], 1)
 
-                        t = int((current_target[5] - 20) * 20 / 6)
+                        t = int(
+                            (current_target[5] - MIN_SHOOT_DIST)
+                            * 20
+                            / NUM_BLOCK_PER_SEC
+                        )
                         _, info = mc.step(ticks=t, forward=True, jump=True, sprint=True)
                         mc.stop()
 

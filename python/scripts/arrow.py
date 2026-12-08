@@ -1,18 +1,27 @@
 import numpy as np
 from mcbot import MinecraftClient
-from scripts.constantes import CLASS_ENTITIES, ENTITIES_RADIUS, SPAWN_HEIGHT
+from scripts.constantes import (
+    CLASS_ENTITIES,
+    DRAG,
+    ENTITIES_RADIUS,
+    GRAVITY,
+    PITCH_MAX_ITERATION,
+    PITCH_MIN_ERROR,
+    SPAWN_HEIGHT,
+    VELOCITY_NORM,
+)
 from scripts.utils import rotation_x, rotation_y
 
 
 # https://en.wikipedia.org/wiki/Geometric_series
-def velocity_t(tick, velocity_0, drag, gravity):
-    return drag**tick * velocity_0 - gravity * (1 - drag**tick) / (1 - drag)
+def velocity_t(tick, velocity_0):
+    return DRAG**tick * velocity_0 - GRAVITY * (1 - DRAG**tick) / (1 - DRAG)
 
 
-def pos_t(tick, velocity_0, drag, gravity):
-    return (1 - drag**tick) / (1 - drag) * velocity_0 - gravity * (
-        tick - (1 - drag**tick) / (1 - drag)
-    ) / (1 - drag)
+def pos_t(tick, velocity_0):
+    return (1 - DRAG**tick) / (1 - DRAG) * velocity_0 - GRAVITY * (
+        tick - (1 - DRAG**tick) / (1 - DRAG)
+    ) / (1 - DRAG)
 
 
 def angle_to_velocity(yaw, pitch, norm_velocity_0):
@@ -30,24 +39,24 @@ def get_tick(velocity_0, horizontale_dist):
     v0y = velocity_0[2]
 
     return np.log(
-        1 - (horizontale_dist * (1 - 0.99)) / np.sqrt(v0x**2 + v0y**2)
-    ) / np.log(0.99)
+        1 - (horizontale_dist * (1 - DRAG)) / np.sqrt(v0x**2 + v0y**2)
+    ) / np.log(DRAG)
 
 
-def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity):
+def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0):
     min_pitch = 0
     max_pich = 180
     pitch = min_pitch + (max_pich - min_pitch) / 2 - 90
 
     velocity_0 = angle_to_velocity(yaw, pitch, norm_velocity_0)
     estimated_tick = get_tick(velocity_0, horizontale_dist)
-    estimated_pos = pos_t(estimated_tick, velocity_0, drag, gravity)
+    estimated_pos = pos_t(estimated_tick, velocity_0)
     error = target_pos[1] - estimated_pos[1]
 
-    max_iteration = 100
+    max_iteration = PITCH_MAX_ITERATION
     current_iterration = 1
 
-    while np.abs(error) > 0.001 and current_iterration < max_iteration:
+    while np.abs(error) > PITCH_MIN_ERROR and current_iterration < max_iteration:
         if error < 0:
             min_pitch = pitch + 90
         else:
@@ -56,7 +65,7 @@ def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity
         pitch = min_pitch + (max_pich - min_pitch) / 2 - 90
         velocity_0 = angle_to_velocity(yaw, pitch, norm_velocity_0)
         estimated_tick = get_tick(velocity_0, horizontale_dist)
-        estimated_pos = pos_t(estimated_tick, velocity_0, drag, gravity)
+        estimated_pos = pos_t(estimated_tick, velocity_0)
         error = target_pos[1] - estimated_pos[1]
         current_iterration += 1
 
@@ -66,14 +75,12 @@ def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity
 # https://minecraft.wiki/w/Arrow
 def calculate_angle(target_pos, player_pos=None):
     if player_pos is None:
-        player_pos = np.array([0.0,0.0,0.0])
+        player_pos = np.array([0.0, 0.0, 0.0])
 
-    player_pos = player_pos + np.array([0,SPAWN_HEIGHT,0])
+    player_pos = player_pos + np.array([0, SPAWN_HEIGHT, 0])
 
     target_pos = target_pos - player_pos
-    norm_velocity_0 = 3
-    drag = 0.99
-    gravity = np.array([0, 0.05, 0])
+    norm_velocity_0 = VELOCITY_NORM
     horizontale_dist = np.linalg.norm(np.array([target_pos[0], 0, target_pos[2]]))
 
     # Calculate the yaw
@@ -90,15 +97,17 @@ def calculate_angle(target_pos, player_pos=None):
         yaw = -yaw
 
     pitch = find_pitch(
-        target_pos, horizontale_dist, yaw, norm_velocity_0, drag, gravity
+        target_pos,
+        horizontale_dist,
+        yaw,
+        norm_velocity_0,
     )
     return yaw, pitch
 
 
-if __name__ == "__main__": 
-
+if __name__ == "__main__":
     player_pos = np.array([173, 73, -437])
-    target_pos = np.array([154, 73,-437])
+    target_pos = np.array([154, 73, -437])
     test_pitch = 1.0
     test_yaw = 90.0
     print(calculate_angle(target_pos, player_pos))
