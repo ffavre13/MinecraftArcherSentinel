@@ -27,52 +27,49 @@ def main():
         )
         model.eval()
         dist_errors = []
-        recalls = []
-        precisions = []
-        f1_scores = []
         tresholds = [i / 100 for i in range(10, 101, 10)]
+        true_positives = [0] * len(tresholds)
+        false_positves = [0] * len(tresholds)
+        false_negatives = [0] * len(tresholds)
 
-        for treshold in tqdm.tqdm(tresholds):
-            true_positive = 0
-            false_positve = 0
-            false_negative = 0
-            for _ in tqdm.tqdm(range(50)):
-                get_position(mc)
+        for _ in tqdm.tqdm(range(100)):
+            get_position(mc)
 
-                _, info = mc.step(10)
+            _, info = mc.step(10)
+            vx, vy, vz = info["motion"]
+            while vx != 0 or (vy != 0 and vy != DEFAULT_VY) or vz != 0:
+                _, info = mc.step(NUM_WAIT_TICKS)
                 vx, vy, vz = info["motion"]
-                while vx != 0 or (vy != 0 and vy != DEFAULT_VY) or vz != 0:
-                    _, info = mc.step(NUM_WAIT_TICKS)
-                    vx, vy, vz = info["motion"]
 
-                image, info = mc.step(
-                    ticks=1,
-                    entities={
-                        "types": CLASS_ENTITIES,
-                        "visibility": True,
-                        "radius": ENTITIES_RADIUS,
-                    },
-                    frame=True,
+            image, info = mc.step(
+                ticks=1,
+                entities={
+                    "types": CLASS_ENTITIES,
+                    "visibility": True,
+                    "radius": ENTITIES_RADIUS,
+                },
+                frame=True,
+            )
+
+            entites = [
+                e
+                for e in info["entities"]
+                if e.in_view and e.line_of_sight and not e.invisible
+            ]
+
+            C = np.array(info["pos"]) + np.array([0, PLAYER_CAM_HEIGHT, 0])
+            yaw = info["yaw"]
+            pitch = info["pitch"]
+            hitboxes = []
+
+            for e in entites:
+                current_hitbox = hitbox(
+                    np.array(e.pos), e.size[0], e.size[1], None, e.distance, e.type
                 )
+                current_hitbox(C, yaw, pitch)
+                hitboxes.append((e, current_hitbox))
 
-                entites = [
-                    e
-                    for e in info["entities"]
-                    if e.in_view and e.line_of_sight and not e.invisible
-                ]
-
-                C = np.array(info["pos"]) + np.array([0, PLAYER_CAM_HEIGHT, 0])
-                yaw = info["yaw"]
-                pitch = info["pitch"]
-                hitboxes = []
-
-                for e in entites:
-                    current_hitbox = hitbox(
-                        np.array(e.pos), e.size[0], e.size[1], None, e.distance, e.type
-                    )
-                    current_hitbox(C, yaw, pitch)
-                    hitboxes.append((e, current_hitbox))
-
+            for i, treshold in tqdm.tqdm(enumerate(tresholds)):
                 possible_targets = get_prediction(model, image, treshold)
 
                 for e, h in hitboxes:
@@ -92,33 +89,19 @@ def main():
                             break
 
                     if match_target is not None:
-                        dist_error = (dist, np.abs(dist - match_target[2][5]))
-                        dist_errors.append(dist_error)
-                        true_positive += 1
+                        if treshold == 0.9:
+                            dist_error = (dist, np.abs(dist - match_target[2][5]))
+                            dist_errors.append(dist_error)
+                        true_positives[i] += 1
                     else:
-                        false_negative += 1
+                        false_negatives[i] += 1
 
-                false_positve += len(possible_targets)
+                false_positves[i] += len(possible_targets)
 
-            recall = (
-                true_positive / (true_positive + false_negative)
-                if true_positive + false_negative != 0
-                else 0
-            )
-            precision = (
-                true_positive / (true_positive + false_positve)
-                if true_positive + false_positve != 0
-                else 0
-            )
-            f1_score = (
-                (2 * precision * recall) / (precision + recall)
-                if precision + recall != 0
-                else 0
-            )
 
-            recalls.append(recall)
-            precisions.append(precision)
-            f1_scores.append(f1_score)
+        recalls = [true_positives[i] / (true_positives[i] + false_negatives[i]) if true_positives[i] + false_negatives[i] != 0 else 0 for i in range(len(tresholds))]
+        precisions = [true_positives[i] / (true_positives[i] + false_positves[i]) if true_positives[i] + false_positves[i] != 0 else 0 for i in range(len(tresholds))]
+        f1_scores = [(2 * precisions[i] * recalls[i]) / (precisions[i] + recalls[i]) if precisions[i] + recalls[i] != 0 else 0 for i in range(len(tresholds))]
 
         # Detection perf
         plt.plot(tresholds, recalls, label="recall")
