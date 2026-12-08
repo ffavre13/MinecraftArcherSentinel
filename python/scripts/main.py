@@ -54,17 +54,17 @@ def init_kalman(x, y, z, pred_dist):
     )
     kalman.measurementNoiseCov = np.array(
         [
-            np.array([(1/4*pred_dist)**2, 0, 0]),
-            np.array([0, (1/4*pred_dist)**2, 0]),
-            np.array([0, 0, (1/4*pred_dist)**2]),
+            np.array([(1 / 4 * pred_dist) ** 2, 0, 0]),
+            np.array([0, (1 / 4 * pred_dist) ** 2, 0]),
+            np.array([0, 0, (1 / 4 * pred_dist) ** 2]),
         ],
         dtype=np.float32,
     )
     kalman.errorCovPost = np.array(
         [
-            np.array([(1/4*pred_dist)**2, 0, 0, 0, 0, 0]),
-            np.array([0, (1/4*pred_dist)**2, 0, 0, 0, 0]),
-            np.array([0, 0, (1/4*pred_dist)**2, 0, 0, 0]),
+            np.array([(1 / 4 * pred_dist) ** 2, 0, 0, 0, 0, 0]),
+            np.array([0, (1 / 4 * pred_dist) ** 2, 0, 0, 0, 0]),
+            np.array([0, 0, (1 / 4 * pred_dist) ** 2, 0, 0, 0]),
             np.array([0, 0, 0, 1, 0, 0]),
             np.array([0, 0, 0, 0, 1, 0]),
             np.array([0, 0, 0, 0, 0, 1]),
@@ -137,7 +137,7 @@ def main(evaluate=False):
                                 current_shooting_pos[0],
                                 current_shooting_pos[1],
                                 current_shooting_pos[2],
-                                current_target[5]
+                                current_target[5],
                             )
 
                             state = "tracking"
@@ -189,12 +189,7 @@ def main(evaluate=False):
                             state = "detection"
                         else:
                             # The sentinel move towards the entity
-                            if (
-                                np.sqrt(
-                                    np.sum((current_shooting_pos - info["pos"]) ** 2)
-                                )
-                                > 20
-                            ):
+                            if current_target[5] > 20:
                                 state = "mooving"
                             else:
                                 state = "shooting"
@@ -210,12 +205,12 @@ def main(evaluate=False):
                             current_shooting_pos, info["pos"]
                         )
                         mc.turn(shooting_yaw - info["yaw"], 1)
-                        _, info = mc.step(
-                            ticks=20, forward=True, jump=True, sprint=True
-                        )
+
+                        t = int((current_target[5] - 20) * 20 / 6)
+                        _, info = mc.step(ticks=t, forward=True, jump=True, sprint=True)
                         mc.stop()
 
-                        for _ in range(20):
+                        for _ in range(t):
                             prediction = kalman.predict()
                             current_shooting_pos = np.array(
                                 [prediction[0][0], prediction[1][0], prediction[2][0]]
