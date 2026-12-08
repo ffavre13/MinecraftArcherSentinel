@@ -51,12 +51,12 @@ def init_kalman(x, y, z, pred_dist):
     )
     kalman.processNoiseCov = np.array(
         [
-            np.array([0.001, 0, 0, 0, 0, 0]),
-            np.array([0, 0.001, 0, 0, 0, 0]),
-            np.array([0, 0, 0.001, 0, 0, 0]),
-            np.array([0, 0, 0, 0.001, 0, 0]),
-            np.array([0, 0, 0, 0, 0.01, 0]),
-            np.array([0, 0, 0, 0, 0, 0.001]),
+            np.array([1e-2, 0, 0, 0, 0, 0]),
+            np.array([0, 1e-2, 0, 0, 0, 0]),
+            np.array([0, 0, 1e-2, 0, 0, 0]),
+            np.array([0, 0, 0, 1e-2, 0, 0]),
+            np.array([0, 0, 0, 0, 1e-2, 0]),
+            np.array([0, 0, 0, 0, 0, 1e-2]),
         ],
         dtype=np.float32,
     )
@@ -156,12 +156,21 @@ def main(evaluate=False):
                         number_frames_without_detection = 0
 
                         for _ in range(TRACKING_TIME):
-                            image, info = mc.step(ticks=1, frame=True, use=True)
+                            shooting_yaw, shooting_pitch = calculate_angle(
+                                current_shooting_pos, info["pos"]
+                            )
+                            image, info = mc.step(
+                                ticks=1,
+                                frame=True,
+                                use=True,
+                                yaw=shooting_yaw - info["yaw"],
+                                pitch=shooting_pitch - info["pitch"],
+                            )
                             prediction = kalman.predict()
                             current_shooting_pos = np.array(
                                 [prediction[0][0], prediction[1][0], prediction[2][0]]
                             )
-                            # print("[DEGUG] - shooting pos:", current_shooting_pos)
+                            print("[DEGUG] - shooting pos:", current_shooting_pos)
                             best_target, best_3d_pos = track_target(
                                 model,
                                 current_shooting_pos,
@@ -200,7 +209,12 @@ def main(evaluate=False):
                             state = "detection"
                         else:
                             # The sentinel move towards the entity
-                            if current_target[5] > MIN_SHOOT_DIST:
+                            if (
+                                np.sqrt(
+                                    np.sum((current_shooting_pos - info["pos"]) ** 2)
+                                )
+                                > MIN_SHOOT_DIST
+                            ):
                                 state = "mooving"
                             else:
                                 state = "shooting"
@@ -218,11 +232,19 @@ def main(evaluate=False):
                         mc.turn(shooting_yaw - info["yaw"], 1)
 
                         t = int(
-                            (current_target[5] - MIN_SHOOT_DIST)
+                            (
+                                np.sqrt(
+                                    np.sum((current_shooting_pos - info["pos"]) ** 2)
+                                )
+                                - MIN_SHOOT_DIST
+                            )
                             * 20
                             / NUM_BLOCK_PER_SEC
                         )
-                        _, info = mc.step(ticks=t, forward=True, jump=True, sprint=True)
+                        _, info = mc.step(
+                            ticks=t // 2, forward=True, jump=True, sprint=True
+                        )
+                        _, info = mc.step(ticks=t - t // 2, forward=True)
                         mc.stop()
 
                         for _ in range(t):
@@ -267,8 +289,8 @@ def main(evaluate=False):
                         )
                         times["shooting"].append(time.time() - start_time)
 
-                        mc.step(ticks=20)
-                        mc.step(20, yaw=45, pitch=-shooting_pitch)
+                        mc.step(ticks=40+ticks)
+                        # mc.step(20, yaw=45, pitch=-shooting_pitch)
 
                         if evaluate:
                             tmp_entites = mc.get_entities(
@@ -290,6 +312,32 @@ def main(evaluate=False):
                                     hit_rate = (hit_rate[0], hit_rate[1] + 1)
 
                             current_entites = tmp_entites
+                        state = "looting"
+                    case "looting":
+                        tmp_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
+                        if not evaluate and len(current_entites) != len(tmp_entites):
+                            current_dist = np.sqrt(
+                                (current_shooting_pos[0] - info["pos"][0]) ** 2
+                                + (current_shooting_pos[2] - info["pos"][2]) ** 2
+                            )
+                            last_dist = np.sqrt(
+                                (current_shooting_pos[0] - info["pos"][0]) ** 2
+                                + (current_shooting_pos[2] - info["pos"][2]) ** 2
+                            )
+                            current_pos = info["pos"]
+                            last_pos = None
+
+                            while last_dist >= current_dist and current_pos != last_pos:
+                                last_dist = current_dist
+                                last_pos = current_pos
+                                _, info = mc.step(ticks=1, forward=True, sprint=True, jump=True)
+                                current_dist = np.sqrt(
+                                    (current_shooting_pos[0] - info["pos"][0]) ** 2
+                                    + (current_shooting_pos[2] - info["pos"][2]) ** 2
+                                )
+                                current_pos = info["pos"]
+                            current_entites = tmp_entites
+
                         state = "detection"
         except KeyboardInterrupt:
             if evaluate:
