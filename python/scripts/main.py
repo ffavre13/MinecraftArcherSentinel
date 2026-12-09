@@ -175,7 +175,16 @@ def main(evaluate=False):
                                 model,
                                 current_shooting_pos,
                                 image,
-                                current_target[5],
+                                max(
+                                    np.sqrt(
+                                        np.sum(
+                                            (current_shooting_pos - info["pos"]) ** 2
+                                        )
+                                    )
+                                    * 1
+                                    / 4,
+                                    3,
+                                ),
                                 info["yaw"],
                                 info["pitch"],
                                 info["pos"],
@@ -289,7 +298,7 @@ def main(evaluate=False):
                         )
                         times["shooting"].append(time.time() - start_time)
 
-                        mc.step(ticks=40+ticks)
+                        mc.step(ticks=40 + ticks)
                         # mc.step(20, yaw=45, pitch=-shooting_pitch)
 
                         if evaluate:
@@ -329,13 +338,15 @@ def main(evaluate=False):
 
                             while last_dist >= current_dist and current_pos != last_pos:
                                 last_dist = current_dist
-                                last_pos = current_pos
-                                _, info = mc.step(ticks=1, forward=True, sprint=True, jump=True)
+                                last_pos = [current_pos[0], 0, current_pos[2]]
+                                _, info = mc.step(
+                                    ticks=1, forward=True, sprint=True, jump=True
+                                )
                                 current_dist = np.sqrt(
                                     (current_shooting_pos[0] - info["pos"][0]) ** 2
                                     + (current_shooting_pos[2] - info["pos"][2]) ** 2
                                 )
-                                current_pos = info["pos"]
+                                current_pos = [info["pos"][0], 0, info["pos"][2]]
                             current_entites = tmp_entites
 
                         state = "detection"

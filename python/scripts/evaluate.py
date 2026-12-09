@@ -192,8 +192,8 @@ def main():
         bins = [np.median(b) if len(b) > 0 else 0 for b in bins]
 
         plt.bar(dists, bins)
-        plt.title("absolute distance error vs real distance")
-        plt.xlabel("real distance")
+        plt.title("distance error vs real distance")
+        plt.xlabel("real distance [blocks]")
         plt.ylabel("distance error [blocks] (real dist - pred dist)")
         plt.tight_layout()
         plt.savefig("frames/metrics/distance_error.png")
