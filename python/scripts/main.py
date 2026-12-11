@@ -97,7 +97,7 @@ def main(evaluate=False):
         current_target = None
         state = "detection"
 
-        times = {"detection": [], "tracking": [], "mooving": [], "shooting": []}
+        times = {"detection": [], "tracking": [], "moving": [], "shooting": [], "looting": []}
 
         current_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
         hit_rate = (0, 0)
@@ -224,12 +224,12 @@ def main(evaluate=False):
                                 )
                                 > MIN_SHOOT_DIST
                             ):
-                                state = "mooving"
+                                state = "moving"
                             else:
                                 state = "shooting"
 
                         times["tracking"].append(time.time() - start_time)
-                    case "mooving":
+                    case "moving":
                         start_time = time.time()
 
                         mc.select_block("arrow", 1)
@@ -263,7 +263,7 @@ def main(evaluate=False):
                             )
 
                         state = "tracking"
-                        times["mooving"].append(time.time() - start_time)
+                        times["moving"].append(time.time() - start_time)
                     case "shooting":
                         start_time = time.time()
                         shooting_yaw, shooting_pitch = calculate_angle(

@@ -1,10 +1,11 @@
+import copy
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from PIL import Image
-from scripts.constantes import EPOCH, SEED, TEST_RATIO
+from scripts.constantes import EPOCH, SEED, TEST_RATIO, WAIT_LIMIT
 from scripts.utils import CNN, CustomLoss
 from tqdm import tqdm
 
@@ -97,7 +98,15 @@ def main():
     test_bce_losses = []
     test_ciou_losses = []
     test_mse_losses = []
+
+    best_model = None
+    best_test_loss = 999
+    wait_limit = WAIT_LIMIT
     for epoch in tqdm(range(EPOCH)):
+        if wait_limit == 0:
+            print("[INFO] - Early stop")
+            break
+
         model.train()
         epoch_loss = 0.0
         epoch_loss_bce = 0.0
@@ -129,6 +138,13 @@ def main():
         test_bce_losses.append(test_bce_loss)
         test_ciou_losses.append(test_ciou_loss)
         test_mse_losses.append(test_mse_loss)
+
+        if best_test_loss > test_loss:
+            best_test_loss = test_loss
+            best_model = copy.deepcopy(model.state_dict())
+            wait_limit = WAIT_LIMIT
+        else:
+            wait_limit -= 1
 
     plt.subplot(2, 2, 1)
     plt.plot(train_losses, label="Training loss")
@@ -163,8 +179,8 @@ def main():
     plt.title("Train and test mse loss over time")
     plt.legend()
     plt.tight_layout()
-    plt.savefig("models/target_detector.png")
-    torch.save(model.state_dict(), "models/target_detector.pt")
+    plt.savefig("models/target_detector_phantom.png")
+    torch.save(best_model, "models/target_detector_phantom.pt")
 
 
 if __name__ == "__main__":
