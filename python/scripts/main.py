@@ -8,6 +8,7 @@ from mcbot import MinecraftClient
 from scripts.arrow import angle_to_velocity, calculate_angle, get_tick
 from scripts.constantes import (
     CLASS_ENTITIES,
+    ENTITIES_RADIUS,
     HEIGHT,
     MIN_SHOOT_DIST,
     NUM_BLOCK_PER_SEC,
@@ -51,12 +52,12 @@ def init_kalman(x, y, z, pred_dist):
     )
     kalman.processNoiseCov = np.array(
         [
-            np.array([1e-2, 0, 0, 0, 0, 0]),
-            np.array([0, 1e-2, 0, 0, 0, 0]),
-            np.array([0, 0, 1e-2, 0, 0, 0]),
-            np.array([0, 0, 0, 1e-2, 0, 0]),
-            np.array([0, 0, 0, 0, 1e-2, 0]),
-            np.array([0, 0, 0, 0, 0, 1e-2]),
+            np.array([1e-4, 0, 0, 0, 0, 0]),
+            np.array([0, 1e-4, 0, 0, 0, 0]),
+            np.array([0, 0, 1e-4, 0, 0, 0]),
+            np.array([0, 0, 0, 5e-3, 0, 0]),
+            np.array([0, 0, 0, 0, 1e-5, 0]),
+            np.array([0, 0, 0, 0, 0, 5e-3]),
         ],
         dtype=np.float32,
     )
@@ -73,9 +74,9 @@ def init_kalman(x, y, z, pred_dist):
             np.array([(1 / 4 * pred_dist) ** 2, 0, 0, 0, 0, 0]),
             np.array([0, (1 / 4 * pred_dist) ** 2, 0, 0, 0, 0]),
             np.array([0, 0, (1 / 4 * pred_dist) ** 2, 0, 0, 0]),
-            np.array([0, 0, 0, 1, 0, 0]),
-            np.array([0, 0, 0, 0, 1, 0]),
-            np.array([0, 0, 0, 0, 0, 1]),
+            np.array([0, 0, 0, 0.01, 0, 0]),
+            np.array([0, 0, 0, 0, 0.01, 0]),
+            np.array([0, 0, 0, 0, 0, 0.01]),
         ],
         dtype=np.float32,
     )
@@ -88,7 +89,9 @@ def main(evaluate=False):
         mc.config(width=WIDTH, height=HEIGHT)
         model = CNN()
         model.load_state_dict(
-            torch.load("models/target_detector_phantom.pt", weights_only=True)
+            torch.load(
+                "models/target_detector_" + CLASS_ENTITIES[0] + ".pt", weights_only=True
+            )
         )
         model.eval()
 
@@ -97,9 +100,17 @@ def main(evaluate=False):
         current_target = None
         state = "detection"
 
-        times = {"detection": [], "tracking": [], "moving": [], "shooting": [], "looting": []}
+        times = {
+            "detection": [],
+            "tracking": [],
+            "moving": [],
+            "shooting": [],
+            "looting": [],
+        }
+        positions = {"x": [], "y": [], "z": [], "vx": [], "vy": [], "vz": []}
 
         current_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
+        current_entity_id = None
         hit_rate = (0, 0)
         try:
             while True:
@@ -109,8 +120,17 @@ def main(evaluate=False):
                         start_time = time.time()
                         mc.select_block("arrow", 1)
                         mc.select_block("bow", 0)
+                        current_entity_id = None
 
-                        image, info = mc.step(ticks=1, frame=True)
+                        image, info = mc.step(
+                            ticks=1,
+                            frame=True,
+                            entities={
+                                "types": CLASS_ENTITIES,
+                                "visibility": True,
+                                "radius": ENTITIES_RADIUS,
+                            },
+                        )
                         possible_targets = get_prediction(model, image)
 
                         if len(possible_targets) == 0:
@@ -132,7 +152,6 @@ def main(evaluate=False):
                                 cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
                             )
 
-                            info = mc.ping()
                             current_shooting_pos = transform_2d_to_3d(
                                 [current_target[1], current_target[2]],
                                 current_target[5],
@@ -140,6 +159,29 @@ def main(evaluate=False):
                                 info["pitch"],
                                 info["pos"],
                             )
+
+                            closest_entity_dist = 10
+                            for e in info["entities"]:
+                                if e.in_view and e.line_of_sight and not e.invisible:
+                                    tmp_dist = np.sqrt(
+                                        np.sum(
+                                            (
+                                                np.array(current_shooting_pos)
+                                                - np.array(e.pos)
+                                            )
+                                            ** 2
+                                        )
+                                    )
+                                    if tmp_dist < closest_entity_dist:
+                                        closest_entity_dist = tmp_dist
+                                        current_entity_id = e.id
+
+                            for k in positions:
+                                if len(positions[k]) == 0 or (
+                                    not np.isnan(positions[k][-1][0])
+                                    and not np.isnan(positions[k][-1][1])
+                                ):
+                                    positions[k].append((np.nan, np.nan))
 
                             kalman = init_kalman(
                                 current_shooting_pos[0],
@@ -163,6 +205,11 @@ def main(evaluate=False):
                                 ticks=1,
                                 frame=True,
                                 use=True,
+                                entities={
+                                    "types": CLASS_ENTITIES,
+                                    "visibility": True,
+                                    "radius": ENTITIES_RADIUS,
+                                },
                                 yaw=shooting_yaw - info["yaw"],
                                 pitch=shooting_pitch - info["pitch"],
                             )
@@ -176,7 +223,8 @@ def main(evaluate=False):
                                 current_shooting_pos,
                                 image,
                                 max(
-                                    np.sqrt(
+                                    3
+                                    * np.sqrt(
                                         np.sum(
                                             (current_shooting_pos - info["pos"]) ** 2
                                         )
@@ -205,6 +253,33 @@ def main(evaluate=False):
                                 number_frames_without_detection = 0
                             else:
                                 number_frames_without_detection += 1
+
+                            if evaluate:
+                                tmp_entity = None
+                                for e in info["entities"]:
+                                    if e.id == current_entity_id:
+                                        tmp_entity = e
+                                        break
+                                if tmp_entity is not None:
+                                    prediction = kalman.statePost
+                                    positions["x"].append(
+                                        (prediction[0][0], tmp_entity.pos[0])
+                                    )
+                                    positions["y"].append(
+                                        (prediction[1][0], tmp_entity.pos[1])
+                                    )
+                                    positions["z"].append(
+                                        (prediction[2][0], tmp_entity.pos[2])
+                                    )
+                                    positions["vx"].append(
+                                        (prediction[3][0], tmp_entity.motion[0])
+                                    )
+                                    positions["vy"].append(
+                                        (prediction[4][0], tmp_entity.motion[1])
+                                    )
+                                    positions["vz"].append(
+                                        (prediction[5][0], tmp_entity.motion[2])
+                                    )
 
                         prediction = kalman.statePost
                         current_shooting_pos = np.array(
@@ -371,6 +446,36 @@ def main(evaluate=False):
                 plt.title("Hit rate")
                 plt.ylabel("Number of shot")
                 plt.savefig("frames/metrics/hitrate.png")
+                plt.clf()
+                # Prediction
+                plt.figure(figsize=(16, 8))
+                for i, k in enumerate(positions.keys()):
+                    if len(positions[k]) > 0:
+                        plt.subplot(2, 3, i + 1)
+                        plt.plot([p[0] for p in positions[k]], label="prediction")
+                        plt.plot([p[1] for p in positions[k]], label="real")
+                        change_idx = [
+                            i
+                            for i, p in enumerate(positions[k])
+                            if np.isnan(p[0]) and np.isnan(p[1])
+                        ]
+                        for j, ci in enumerate(change_idx):
+                            plt.axvline(
+                                x=ci,
+                                color="red",
+                                linestyle="--",
+                                label="change target" if j == 0 else None,
+                            )
+                        plt.title("prediction for " + k)
+                        plt.xlabel("Ticks")
+                        if i < 3:
+                            plt.ylabel("Position [Blocks]")
+                        else:
+                            plt.ylabel("Velocity [Blocks/tick]")
+                        plt.legend()
+                plt.tight_layout()
+                plt.savefig("frames/metrics/prediction_position.png")
+
             else:
                 print("[INFO] - stopping the sentinel ...")
 

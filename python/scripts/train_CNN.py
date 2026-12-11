@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from PIL import Image
-from scripts.constantes import EPOCH, SEED, TEST_RATIO, WAIT_LIMIT
+from scripts.constantes import CLASS_ENTITIES, EPOCH, SEED, TEST_RATIO, WAIT_LIMIT
 from scripts.utils import CNN, CustomLoss
 from tqdm import tqdm
 
@@ -42,7 +42,7 @@ def main():
     # Setup data
     label_path = []
     image_path = []
-    for label in Path("frames/data").glob("*/label.npy"):
+    for label in Path("frames/data_" + CLASS_ENTITIES[0]).glob("*/label.npy"):
         label_path.append(label)
         image_path.append(label.parent / "before.png")
 
@@ -179,8 +179,8 @@ def main():
     plt.title("Train and test mse loss over time")
     plt.legend()
     plt.tight_layout()
-    plt.savefig("models/target_detector_phantom.png")
-    torch.save(best_model, "models/target_detector_phantom.pt")
+    plt.savefig("models/target_detector_" + CLASS_ENTITIES[0] + ".png")
+    torch.save(best_model, "models/target_detector_" + CLASS_ENTITIES[0] + ".pt")
 
 
 if __name__ == "__main__":

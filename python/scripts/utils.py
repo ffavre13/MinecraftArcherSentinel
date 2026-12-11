@@ -139,7 +139,7 @@ def non_max_suppression(possible_targets):
     return possible_targets
 
 
-def get_prediction(model, image, treshold=0.90):
+def get_prediction(model, image, treshold=0.99):
     input_tensor = torch.FloatTensor(image)
     input_tensor = input_tensor.unsqueeze(0)
 

@@ -31,10 +31,10 @@ def main():
         )
         model.eval()
         dist_errors = []
-        tresholds = [i / 100 for i in range(MIN_TRESHOLD, MAX_TRESHOLD, STEP_TRESHOLD)]
-        true_positives = [0] * len(tresholds)
-        false_positves = [0] * len(tresholds)
-        false_negatives = [0] * len(tresholds)
+        thresholds = [i / 100 for i in range(MIN_TRESHOLD, MAX_TRESHOLD, STEP_TRESHOLD)]
+        true_positives = [0] * len(thresholds)
+        false_positves = [0] * len(thresholds)
+        false_negatives = [0] * len(thresholds)
 
         for _ in tqdm.tqdm(range(NUM_ITERATION)):
             get_position(mc)
@@ -98,8 +98,8 @@ def main():
                                     break
 
             hitboxes = real_hitboxes
-            for i, treshold in enumerate(tresholds):
-                possible_targets = get_prediction(model, image, treshold)
+            for i, threshold in enumerate(thresholds):
+                possible_targets = get_prediction(model, image, threshold)
 
                 for e, h in hitboxes:
                     hb = h.bounding_box
@@ -118,7 +118,7 @@ def main():
 
                     if match_target is not None:
                         possible_targets.remove(match_target)
-                        if treshold == 0.9:
+                        if threshold == 0.9:
                             dist_error = (dist, dist - match_target[2][5])
                             dist_errors.append(dist_error)
                         true_positives[i] += 1
@@ -131,35 +131,35 @@ def main():
             true_positives[i] / (true_positives[i] + false_negatives[i])
             if true_positives[i] + false_negatives[i] != 0
             else 0
-            for i in range(len(tresholds))
+            for i in range(len(thresholds))
         ]
         precisions = [
             true_positives[i] / (true_positives[i] + false_positves[i])
             if true_positives[i] + false_positves[i] != 0
             else 0
-            for i in range(len(tresholds))
+            for i in range(len(thresholds))
         ]
         f1_scores = [
             (2 * precisions[i] * recalls[i]) / (precisions[i] + recalls[i])
             if precisions[i] + recalls[i] != 0
             else 0
-            for i in range(len(tresholds))
+            for i in range(len(thresholds))
         ]
 
         # Detection perf
-        plt.plot(tresholds, recalls, label="recall")
-        plt.plot(tresholds, precisions, label="precision")
+        plt.plot(thresholds, recalls, label="recall")
+        plt.plot(thresholds, precisions, label="precision")
         plt.title("Precision vs Recall")
-        plt.xlabel("Treshold value")
+        plt.xlabel("Threshold value")
         plt.ylabel("Score value")
         plt.legend()
         plt.tight_layout()
         plt.savefig("frames/metrics/precision_recall.png")
         plt.clf()
 
-        plt.plot(tresholds, f1_scores, label="f1 score")
+        plt.plot(thresholds, f1_scores, label="f1 score")
         plt.title("f1 score")
-        plt.xlabel("Treshold value")
+        plt.xlabel("Threshold value")
         plt.ylabel("Score value")
         plt.savefig("frames/metrics/f1_score.png")
         plt.clf()
