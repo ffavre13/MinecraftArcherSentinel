@@ -88,7 +88,7 @@ def main(evaluate=False):
         mc.config(width=WIDTH, height=HEIGHT)
         model = CNN()
         model.load_state_dict(
-            torch.load("models/target_detector.pt", weights_only=True)
+            torch.load("models/target_detector_phantom.pt", weights_only=True)
         )
         model.eval()
 

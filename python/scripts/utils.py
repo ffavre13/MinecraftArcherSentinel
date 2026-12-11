@@ -32,12 +32,6 @@ class CNN(nn.Module):
             in_channels=32, out_channels=64, kernel_size=5, stride=1, padding=2
         )
         self.conv4 = nn.Conv2d(
-            in_channels=64, out_channels=64, kernel_size=5, stride=1, padding=2
-        )
-        self.conv5 = nn.Conv2d(
-            in_channels=64, out_channels=64, kernel_size=5, stride=1, padding=2
-        )
-        self.conv6 = nn.Conv2d(
             in_channels=64,
             out_channels=NUM_LABEL_FEATURE + len(CLASS_ENTITIES),
             kernel_size=1,
@@ -52,9 +46,7 @@ class CNN(nn.Module):
         x = self.pool(F.relu(self.conv1(x)))
         x = self.pool(F.relu(self.conv2(x)))
         x = self.pool(F.relu(self.conv3(x)))
-        x = F.relu(self.conv4(x))
-        x = F.relu(self.conv5(x))
-        x = self.conv6(x)
+        x = self.conv4(x)
         x = x.permute(0, 3, 2, 1)
         x[:, :, :, 1:NUM_LABEL_FEATURE] = torch.sigmoid(x[:, :, :, 1:NUM_LABEL_FEATURE])
         # [N_batch, line(144), columns(256), channles(7)]

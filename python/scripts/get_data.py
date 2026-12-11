@@ -22,7 +22,7 @@ from scripts.constantes import (
     START_INDEX,
     WIDTH,
 )
-from scripts.get_position import get_position
+from scripts.get_position_phantom import get_position
 from scripts.utils import rotation_x, rotation_y
 
 
