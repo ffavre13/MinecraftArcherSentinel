@@ -11,6 +11,9 @@ from tqdm import tqdm
 
 
 def evaluate_model(model, test_loader, loss_function):
+    """
+    Compute the test loss
+    """
     model.eval()
 
     test_loss = 0.0
@@ -63,12 +66,13 @@ def main():
     y_test = label_data[0:split_index]
     y_train = label_data[split_index:]
 
-    # Flip data
+    # Flip train data (Data augmentation)
     X_train = np.concatenate([X_train, np.flip(X_train, axis=2)])
     y_train_flip = np.flip(y_train.copy(), axis=2)
     y_train_flip[:, :, :, 1] = 1 - y_train_flip[:, :, :, 1]
     y_train = np.concatenate([y_train, y_train_flip])
 
+    # Create the tensor for the trainning
     X_test = torch.FloatTensor(X_test)
     X_train = torch.FloatTensor(X_train)
 
@@ -113,32 +117,43 @@ def main():
         epoch_loss_ciou = 0.0
         epoch_loss_mse = 0.0
         for inputs, labels in tqdm(train_loader):
+            # Put gradient to zero
             optimizer.zero_grad()
 
+            # Predict the target position
             outputs = model(inputs)
+            # Evaluate the prediction
             loss, losses = loss_function(outputs, labels)
 
+            # Calculate the gradient
             loss.backward()
+            # Update weights
             optimizer.step()
 
+            # Save loss data
             epoch_loss += loss.item() * inputs.size(0)
             epoch_loss_bce += losses["bce"].item() * inputs.size(0)
             epoch_loss_ciou += losses["ciou"].item() * inputs.size(0)
             epoch_loss_mse += losses["mse"].item() * inputs.size(0)
 
+        # Save train loss data for graph
         train_losses.append(epoch_loss / len(train_loader.dataset))
         train_bce_losses.append(epoch_loss_bce / len(train_loader.dataset))
         train_ciou_losses.append(epoch_loss_ciou / len(train_loader.dataset))
         train_mse_losses.append(epoch_loss_mse / len(train_loader.dataset))
 
+        # Evaluate the model
         test_loss, test_bce_loss, test_ciou_loss, test_mse_loss = evaluate_model(
             model, test_loader, loss_function
         )
+
+        # Save test loss data for graph
         test_losses.append(test_loss)
         test_bce_losses.append(test_bce_loss)
         test_ciou_losses.append(test_ciou_loss)
         test_mse_losses.append(test_mse_loss)
 
+        # Save the best model if the model as improve
         if best_test_loss > test_loss:
             best_test_loss = test_loss
             best_model = copy.deepcopy(model.state_dict())
@@ -146,6 +161,7 @@ def main():
         else:
             wait_limit -= 1
 
+    # Plot train/test loss
     plt.subplot(2, 2, 1)
     plt.plot(train_losses, label="Training loss")
     plt.plot(test_losses, label="Test loss")

@@ -27,6 +27,10 @@ from scripts.utils import get_bounding_box, rotation_x, rotation_y
 
 
 class hitbox:
+    """
+    Hitbox class for data acquisition. Projects the 3D points onto a 2D plane to get the data for train the CNN
+    """
+
     def __init__(
         self, center, width, height, points=None, distance=None, entityClass=None
     ):
@@ -35,6 +39,7 @@ class hitbox:
         self.distance = distance
         self.entityClass = entityClass
 
+        # Compute hitboxes 3D points
         if not points:
             points = []
 
@@ -51,15 +56,24 @@ class hitbox:
         self.points = points
 
     def __call__(self, C, yaw, pitch):
+        """
+        Project 3D hitboxes points to bounding box 2D
+        """
         self.translation(C)
         self.rotation(yaw, pitch)
         self.transform_3D_to_2D()
         self.get_bounding_box()
 
     def translation(self, C):
+        """
+        Move the camera to [0,0,0] and also translate the points
+        """
         self.points = [point - C for point in self.points]
 
     def rotation(self, yaw, pitch):
+        """
+        Rotate points to set yaw and pitch to 0 and 0
+        """
         yaw = np.deg2rad(yaw)
         pitch = np.deg2rad(-pitch)
 
@@ -70,6 +84,10 @@ class hitbox:
         self.points = [np.linalg.matmul(Rx, point) for point in self.points]
 
     def transform_3D_to_2D(self):
+        """
+        Transform 3d hitbox points to 2D points
+        """
+
         screen_distance = HEIGHT / (2 * np.tan(np.deg2rad(FOV) / 2))
         self.screen_points = [
             np.array(
@@ -86,6 +104,9 @@ class hitbox:
         ]
 
     def get_bounding_box(self):
+        """
+        Compute the bounding box
+        """
         x_min = max(0, min([point[0] for point in self.screen_points]))
         x_max = min(WIDTH - 1, max([point[0] for point in self.screen_points]))
         y_min = max(0, min([point[1] for point in self.screen_points]))
@@ -100,6 +121,9 @@ class hitbox:
 
 
 def display_hitbox_points(image, hitboxes, path):
+    """
+    Display the 8 corners of the hitbox in 2D and save the picture
+    """
     os.makedirs(path, exist_ok=True)
 
     hitboxes_image = image.copy()
@@ -115,6 +139,9 @@ def display_hitbox_points(image, hitboxes, path):
 
 
 def display_bounding_box(image, hitboxes, path):
+    """
+    Display the bounding box and save the picture
+    """
     os.makedirs(path, exist_ok=True)
 
     bounding_box_image = image.copy()
@@ -133,6 +160,9 @@ def display_bounding_box(image, hitboxes, path):
 
 
 def save_data(hitboxes, num_entities, path):
+    """
+    Save data
+    """
     os.makedirs(path, exist_ok=True)
 
     data = {
@@ -145,8 +175,12 @@ def save_data(hitboxes, num_entities, path):
 
 
 def save_label(hitboxes, path):
+    """
+    Save the label for train the CNN
+    """
     os.makedirs(path, exist_ok=True)
 
+    # Copy the hitboxes
     available_hitboxes = [hb for hb in hitboxes]
 
     if len(available_hitboxes) == 0:
@@ -159,6 +193,7 @@ def save_label(hitboxes, path):
         for x in range(0, WIDTH, GRID_SIZE_PX):
             possible_candidates = []
 
+            # Get all the hitboxes that the center is in this cell of the grid
             for hb in available_hitboxes:
                 if (
                     hb.bounding_box[0] >= x
@@ -173,8 +208,11 @@ def save_label(hitboxes, path):
                     possible_candidates, key=lambda hb: hb.distance
                 )
 
+                # If they are two or more center in the same cell, take the closest one
                 current_hitbox = possible_candidates[0]
                 available_hitboxes.remove(current_hitbox)
+
+                # Create the label [probability, x, y, w, h, dist, class_prob]
                 label = np.array(
                     [
                         1,
@@ -191,6 +229,7 @@ def save_label(hitboxes, path):
                         1 if current_hitbox.entityClass == CLASS_ENTITIES[i] else 0,
                     )
             else:
+                # No target in this grid cell
                 label = np.array([])
                 for i in range(NUM_LABEL_FEATURE + len(CLASS_ENTITIES)):
                     label = np.append(label, 0)
@@ -210,6 +249,7 @@ def main():
         for i in range(START_INDEX, END_INDEX):
             print("[LOG] - The player get a random position")
 
+            # Get a random position
             get_position(mc)
 
             print("[WAITING] - player should not move")
@@ -223,6 +263,7 @@ def main():
 
             print("[CAPTURE] - image and entities")
 
+            # Get a new image
             image, info = mc.step(
                 ticks=1,
                 entities={
@@ -242,11 +283,13 @@ def main():
             )
             print("[LOG] - Number of detected entities:", num_entities_detected)
 
+            # Save the image 
             if image is not None:
                 path = IMAGES_PATH + f"{i}/"
                 os.makedirs(path, exist_ok=True)
                 Image.fromarray(image).save(path + "before.png")
 
+            # Camera position
             C = np.array(info["pos"]) + np.array([0, PLAYER_CAM_HEIGHT, 0])
             yaw = info["yaw"]
             pitch = info["pitch"]
@@ -259,6 +302,7 @@ def main():
                     )
                     current_hitbox(C, yaw, pitch)
 
+                    # Remove to small hitboxes
                     if (
                         current_hitbox.bounding_box[2] > MARGIN
                         and current_hitbox.bounding_box[3] > MARGIN

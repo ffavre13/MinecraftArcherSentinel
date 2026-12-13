@@ -29,8 +29,13 @@ from scripts.utils import (
 # https://docs.opencv.org/3.4.4/dd/d6a/classcv_1_1KalmanFilter.html
 # https://kalmanfilter.net
 def init_kalman(x, y, z, pred_dist):
+    """
+    Initialize kalman filter for tracking and prediction
+    """
     kalman = cv2.KalmanFilter(6, 3)
     kalman.statePost = np.array([[x], [y], [z], [0], [0], [0]], dtype=np.float32)
+
+    # Matrix to get next state pt+1 = pt * velocity, velocity = velocity
     kalman.transitionMatrix = np.array(
         [
             np.array([1, 0, 0, 1, 0, 0]),
@@ -42,6 +47,8 @@ def init_kalman(x, y, z, pred_dist):
         ],
         dtype=np.float32,
     )
+
+    # Matrix that tell witch field are measured
     kalman.measurementMatrix = np.array(
         [
             np.array([1, 0, 0, 0, 0, 0]),
@@ -50,6 +57,8 @@ def init_kalman(x, y, z, pred_dist):
         ],
         dtype=np.float32,
     )
+
+    # Matrix that tell how much the prediction can go wrong
     kalman.processNoiseCov = np.array(
         [
             np.array([1e-4, 0, 0, 0, 0, 0]),
@@ -61,6 +70,8 @@ def init_kalman(x, y, z, pred_dist):
         ],
         dtype=np.float32,
     )
+
+    # Matrix that tell how much the CNN go wrong
     kalman.measurementNoiseCov = np.array(
         [
             np.array([(1 / 4 * pred_dist) ** 2, 0, 0]),
@@ -69,6 +80,8 @@ def init_kalman(x, y, z, pred_dist):
         ],
         dtype=np.float32,
     )
+
+    # Matrix that tell the uncertainty of the initial position/velocity
     kalman.errorCovPost = np.array(
         [
             np.array([(1 / 4 * pred_dist) ** 2, 0, 0, 0, 0, 0]),
@@ -85,6 +98,7 @@ def init_kalman(x, y, z, pred_dist):
 
 def main(evaluate=False):
     with MinecraftClient() as mc:
+        # Setup model and mcbot mod
         _ = mc.wait_for_world()
         mc.config(width=WIDTH, height=HEIGHT)
         model = CNN()
@@ -100,6 +114,7 @@ def main(evaluate=False):
         current_target = None
         state = "detection"
 
+        # Stats for metrics
         times = {
             "detection": [],
             "tracking": [],
@@ -109,6 +124,7 @@ def main(evaluate=False):
         }
         positions = {"x": [], "y": [], "z": [], "vx": [], "vy": [], "vz": []}
 
+        # Get current entites for compute hit rate
         current_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
         current_entity_id = None
         hit_rate = (0, 0)
@@ -118,10 +134,12 @@ def main(evaluate=False):
                 match state:
                     case "detection":
                         start_time = time.time()
+                        # Swap arrow and bow to unstring the bow
                         mc.select_block("arrow", 1)
                         mc.select_block("bow", 0)
                         current_entity_id = None
 
+                        # Get the image
                         image, info = mc.step(
                             ticks=1,
                             frame=True,
@@ -131,15 +149,19 @@ def main(evaluate=False):
                                 "radius": ENTITIES_RADIUS,
                             },
                         )
+
+                        # Get the possibles targets
                         possible_targets = get_prediction(model, image)
 
                         if len(possible_targets) == 0:
                             mc.step(20, yaw=45, pitch=-info["pitch"])
                         else:
+                            # Get the closest target
                             current_target = get_best_prediction_dist(possible_targets)[
                                 2
                             ]
 
+                            # Draw a circle on the target and save the image
                             annoted_image = cv2.circle(
                                 image.copy(),
                                 [int(current_target[1]), int(current_target[2])],
@@ -152,6 +174,7 @@ def main(evaluate=False):
                                 cv2.cvtColor(annoted_image, cv2.COLOR_BGR2RGB),
                             )
 
+                            # Compute the 3d position of the target
                             current_shooting_pos = transform_2d_to_3d(
                                 [current_target[1], current_target[2]],
                                 current_target[5],
@@ -160,6 +183,7 @@ def main(evaluate=False):
                                 info["pos"],
                             )
 
+                            # Get the real entity using game data for metrics.
                             closest_entity_dist = 10
                             for e in info["entities"]:
                                 if e.in_view and e.line_of_sight and not e.invisible:
@@ -176,6 +200,7 @@ def main(evaluate=False):
                                         closest_entity_dist = tmp_dist
                                         current_entity_id = e.id
 
+                            # Add nan in position metrics to know that the target have change
                             for k in positions:
                                 if len(positions[k]) == 0 or (
                                     not np.isnan(positions[k][-1][0])
@@ -183,6 +208,7 @@ def main(evaluate=False):
                                 ):
                                     positions[k].append((np.nan, np.nan))
 
+                            # Init kalman filter for tracking and prediciton
                             kalman = init_kalman(
                                 current_shooting_pos[0],
                                 current_shooting_pos[1],
@@ -190,17 +216,22 @@ def main(evaluate=False):
                                 current_target[5],
                             )
 
+                            # Go to the tracking state
                             state = "tracking"
                             times["detection"].append(time.time() - start_time)
                     case "tracking":
                         start_time = time.time()
 
+                        # Count the number of frame without having detected the target
                         number_frames_without_detection = 0
 
                         for _ in range(TRACKING_TIME):
+                            # Get the yaw and pich to look the target
                             shooting_yaw, shooting_pitch = calculate_angle(
                                 current_shooting_pos, info["pos"]
                             )
+
+                            # Get a new image
                             image, info = mc.step(
                                 ticks=1,
                                 frame=True,
@@ -213,17 +244,23 @@ def main(evaluate=False):
                                 yaw=shooting_yaw - info["yaw"],
                                 pitch=shooting_pitch - info["pitch"],
                             )
+
+                            # Predict the 3d position of the target
                             prediction = kalman.predict()
+                            # Update the shooting position with the prediciton
                             current_shooting_pos = np.array(
                                 [prediction[0][0], prediction[1][0], prediction[2][0]]
                             )
-                            print("[DEGUG] - shooting pos:", current_shooting_pos)
+
+                            # print("[DEGUG] - shooting pos:", current_shooting_pos)
+
+                            # Get the target position in the new image
                             best_target, best_3d_pos = track_target(
                                 model,
                                 current_shooting_pos,
                                 image,
                                 max(
-                                    3
+                                    2
                                     * np.sqrt(
                                         np.sum(
                                             (current_shooting_pos - info["pos"]) ** 2
@@ -238,6 +275,7 @@ def main(evaluate=False):
                                 info["pos"],
                             )
 
+                            # If the target is detected in the new image we correct the prediction using this measure
                             if best_3d_pos is not None:
                                 kalman.correct(
                                     np.array(
@@ -254,6 +292,7 @@ def main(evaluate=False):
                             else:
                                 number_frames_without_detection += 1
 
+                            # Compute metrics
                             if evaluate:
                                 tmp_entity = None
                                 for e in info["entities"]:
@@ -281,18 +320,20 @@ def main(evaluate=False):
                                         (prediction[5][0], tmp_entity.motion[2])
                                     )
 
+                        # Update shooting position with the kalman prediction
                         prediction = kalman.statePost
                         current_shooting_pos = np.array(
                             [prediction[0][0], prediction[1][0], prediction[2][0]]
                         )
 
+                        # Go back to the detection state if we lost the target
                         if (
                             number_frames_without_detection
                             > NUM_FRAMES_WITHOUT_DETECTION
                         ):
                             state = "detection"
                         else:
-                            # The sentinel move towards the entity
+                            # The sentinel move towards the entity if he is too far
                             if (
                                 np.sqrt(
                                     np.sum((current_shooting_pos - info["pos"]) ** 2)
@@ -307,6 +348,7 @@ def main(evaluate=False):
                     case "moving":
                         start_time = time.time()
 
+                        # Swap arrow and bow to unstring the bow
                         mc.select_block("arrow", 1)
                         mc.select_block("bow", 0)
 
@@ -315,6 +357,7 @@ def main(evaluate=False):
                         )
                         mc.turn(shooting_yaw - info["yaw"], 1)
 
+                        # Calculate the number of tick to walk to the target
                         t = int(
                             (
                                 np.sqrt(
@@ -325,12 +368,17 @@ def main(evaluate=False):
                             * 20
                             / NUM_BLOCK_PER_SEC
                         )
+
+                        # jump and sprint towards the target
                         _, info = mc.step(
                             ticks=t // 2, forward=True, jump=True, sprint=True
                         )
+
+                        # At the half walk only to avoid capturing a frame while jumping
                         _, info = mc.step(ticks=t - t // 2, forward=True)
                         mc.stop()
 
+                        # Update kalman prediction
                         for _ in range(t):
                             prediction = kalman.predict()
                             current_shooting_pos = np.array(
@@ -341,10 +389,13 @@ def main(evaluate=False):
                         times["moving"].append(time.time() - start_time)
                     case "shooting":
                         start_time = time.time()
+
+                        # Calculate the yaw and pitch for shooting the arrow
                         shooting_yaw, shooting_pitch = calculate_angle(
                             current_shooting_pos, info["pos"]
                         )
 
+                        # Get the number of tick to hit the target
                         velocity_0 = angle_to_velocity(shooting_yaw, shooting_pitch, 3)
                         ticks = get_tick(
                             velocity_0,
@@ -354,17 +405,20 @@ def main(evaluate=False):
                             ),
                         )
 
+                        # Predict the target movement
                         for _ in range(int(ticks)):
                             prediction = kalman.predict()
                             current_shooting_pos = np.array(
                                 [prediction[0][0], prediction[1][0], prediction[2][0]]
                             )
 
+                        # Recalculate the angles
                         shooting_yaw, shooting_pitch = calculate_angle(
                             current_shooting_pos,
                             info["pos"],
                         )
 
+                        # Shoot the arrow
                         mc.step(
                             ticks=1,
                             yaw=shooting_yaw - info["yaw"],
@@ -374,12 +428,13 @@ def main(evaluate=False):
                         times["shooting"].append(time.time() - start_time)
 
                         mc.step(ticks=40 + ticks)
-                        # mc.step(20, yaw=45, pitch=-shooting_pitch)
 
+                        # Compute metrics
                         if evaluate:
                             tmp_entites = mc.get_entities(
                                 radius=125, types=CLASS_ENTITIES
                             )
+                            # Check if an entity has died
                             if len(tmp_entites) != len(current_entites):
                                 hit_rate = (hit_rate[0] + 1, hit_rate[1] + 1)
                             else:
@@ -400,20 +455,20 @@ def main(evaluate=False):
                     case "looting":
                         tmp_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
                         if not evaluate and len(current_entites) != len(tmp_entites):
+                            # Compute the distance between the player and the loot
                             current_dist = np.sqrt(
                                 (current_shooting_pos[0] - info["pos"][0]) ** 2
                                 + (current_shooting_pos[2] - info["pos"][2]) ** 2
                             )
-                            last_dist = np.sqrt(
-                                (current_shooting_pos[0] - info["pos"][0]) ** 2
-                                + (current_shooting_pos[2] - info["pos"][2]) ** 2
-                            )
+                            last_dist = current_dist
                             current_pos = info["pos"]
                             last_pos = None
 
+                            # Walk to pick up the loot
                             while last_dist >= current_dist and current_pos != last_pos:
                                 last_dist = current_dist
                                 last_pos = [current_pos[0], 0, current_pos[2]]
+                                # Walk until the distance stop decreasing
                                 _, info = mc.step(
                                     ticks=1, forward=True, sprint=True, jump=True
                                 )

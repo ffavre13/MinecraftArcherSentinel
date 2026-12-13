@@ -15,26 +15,41 @@ from scripts.utils import rotation_x, rotation_y
 
 # https://en.wikipedia.org/wiki/Geometric_series
 def velocity_t(tick, velocity_0):
+    """
+    Get the velocity of the arrow at tick t
+    """
     return DRAG**tick * velocity_0 - GRAVITY * (1 - DRAG**tick) / (1 - DRAG)
 
 
 def pos_t(tick, velocity_0):
+    """
+    Get the position of the arrow at tick t
+    """
     return (1 - DRAG**tick) / (1 - DRAG) * velocity_0 - GRAVITY * (
         tick - (1 - DRAG**tick) / (1 - DRAG)
     ) / (1 - DRAG)
 
 
 def angle_to_velocity(yaw, pitch, norm_velocity_0):
+    """
+    Get the init velocity vector using yaw, pitch and the norm of the init velocity
+    """
     yaw = np.deg2rad(-yaw)
     pitch = np.deg2rad(pitch)
 
+    # Z vector
     velocity = np.array([0, 0, 1])
+    # Rotate the vector
     velocity = np.matmul(rotation_y(yaw), np.matmul(rotation_x(pitch), velocity))
+    # Get the velocity vector
     velocity = velocity / np.linalg.norm(velocity) * norm_velocity_0
     return velocity
 
 
 def get_tick(velocity_0, horizontale_dist):
+    """
+    Get the numbers of tick that the arrow take to travel from the player to a position
+    """
     v0x = velocity_0[0]
     v0y = velocity_0[2]
 
@@ -44,6 +59,9 @@ def get_tick(velocity_0, horizontale_dist):
 
 
 def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0):
+    """
+    Find the pitch to hit the target using binary search
+    """
     min_pitch = 0
     max_pich = 180
     pitch = min_pitch + (max_pich - min_pitch) / 2 - 90
@@ -74,13 +92,15 @@ def find_pitch(target_pos, horizontale_dist, yaw, norm_velocity_0):
 
 # https://minecraft.wiki/w/Arrow
 def calculate_angle(target_pos, player_pos=None):
+    """
+    Get the yaw and the pitch to hit a target with a bow from the player position
+    """
     if player_pos is None:
         player_pos = np.array([0.0, 0.0, 0.0])
-
+    # Get the spawn arrow position
     player_pos = player_pos + np.array([0, SPAWN_HEIGHT, 0])
 
     target_pos = target_pos - player_pos
-    norm_velocity_0 = VELOCITY_NORM
     horizontale_dist = np.linalg.norm(np.array([target_pos[0], 0, target_pos[2]]))
 
     # Calculate the yaw
@@ -96,11 +116,12 @@ def calculate_angle(target_pos, player_pos=None):
     if target_pos[0] > 0:
         yaw = -yaw
 
+    # Calculate the pitch
     pitch = find_pitch(
         target_pos,
         horizontale_dist,
         yaw,
-        norm_velocity_0,
+        VELOCITY_NORM,
     )
     return yaw, pitch
 

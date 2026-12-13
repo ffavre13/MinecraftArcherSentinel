@@ -13,28 +13,43 @@ from scripts.utils import (
 
 
 def get_entity_next_position(num_tick, current_pos, velocity):
+    """
+    Get the entity new position in n ticks using current position and velocity
+    """
     return current_pos + num_tick * velocity
 
 
-def track_target(model, current_3d_pos, new_image, max_dist, yaw, pitch, player_pos=None):
+def track_target(
+    model, current_3d_pos, new_image, max_dist, yaw, pitch, player_pos=None
+):
+    """
+    Track the target on a new frame. Return the target and the best 3d position if the target is detected else None
+    """
+    # Detect possible target on the new image
     possible_targets = get_prediction(model, new_image)
 
+    # Compute 3D position relative to player position
     if player_pos is None:
-        player_pos = np.array([0,0,0])
+        player_pos = np.array([0, 0, 0])
 
     best_score = max_dist
     best_target = None
     best_3d_pos = None
 
+    # Find the tracked target among possible target
     for target in possible_targets:
+        # Get target 3d pos
         target_3d_pos = transform_2d_to_3d(
             [target[2][1], target[2][2]], target[2][5], yaw, pitch, player_pos
         )
+
+        # Get distance between current 3d pos and detected target 3d pos
         current_score = get_dist_score(
             current_3d_pos,
             target_3d_pos,
         )
 
+        # Update best target
         if current_score < best_score:
             best_score = current_score
             best_target = target[2]
@@ -44,6 +59,7 @@ def track_target(model, current_3d_pos, new_image, max_dist, yaw, pitch, player_
 
 
 if __name__ == "__main__":
+    # Load the model
     model = CNN()
     model.load_state_dict(torch.load("models/target_detector.pt", weights_only=True))
     model.eval()
@@ -82,8 +98,10 @@ if __name__ == "__main__":
     max_dist = 2
 
     target = best_target[2]
-    target_3d_pos = transform_2d_to_3d([target[1], target[2]], target[5], yaw, pitch, np.array([0,0,0]))
-    velocity = np.array([0,0,0])
+    target_3d_pos = transform_2d_to_3d(
+        [target[1], target[2]], target[5], yaw, pitch, np.array([0, 0, 0])
+    )
+    velocity = np.array([0, 0, 0])
 
     for i in range(1, 10):
         # Write tracking

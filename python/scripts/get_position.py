@@ -13,6 +13,9 @@ from scripts.utils import rotation_y
 
 
 def get_position(mc):
+    """
+    Get a new random position for data acquisition and evaluation
+    """
     # List all entities
     entities = mc.get_entities(radius=ENTITIES_RADIUS, types=CLASS_ENTITIES, limit=15)
 
@@ -35,7 +38,7 @@ def get_position(mc):
     new_coordinate = entity_pos + distance * z_rotated
     new_coordinate = new_coordinate + height
 
-    # Travael to the coordinate
+    # Travel to the coordinate
     try:
         info = mc.fly_to(*new_coordinate, max_steps=NUM_WAIT_TICKS)
     except McBotError:

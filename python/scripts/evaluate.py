@@ -23,6 +23,7 @@ from scripts.utils import CNN, get_bounding_box, get_iou_score, get_prediction
 
 def main():
     with MinecraftClient() as mc:
+        # Setup model and mcbot mod
         info = mc.wait_for_world()
         mc.config(width=WIDTH, height=HEIGHT, hide_gui=True)
         model = CNN()
@@ -32,6 +33,8 @@ def main():
             )
         )
         model.eval()
+
+        # Metrics
         dist_errors = []
         thresholds = [i / 100 for i in range(MIN_TRESHOLD, MAX_TRESHOLD, STEP_TRESHOLD)]
         true_positives = [0] * len(thresholds)
@@ -39,14 +42,17 @@ def main():
         false_negatives = [0] * len(thresholds)
 
         for _ in tqdm.tqdm(range(NUM_ITERATION)):
+            # Get a random position
             get_position(mc)
 
+            # Wait until the player doesn't move
             _, info = mc.step(10)
             vx, vy, vz = info["motion"]
             while vx != 0 or (vy != 0 and vy != DEFAULT_VY) or vz != 0:
                 _, info = mc.step(NUM_WAIT_TICKS)
                 vx, vy, vz = info["motion"]
 
+            # Get a new image
             image, info = mc.step(
                 ticks=1,
                 entities={
@@ -57,6 +63,7 @@ def main():
                 frame=True,
             )
 
+            # Get hitboxes
             entites = [
                 e
                 for e in info["entities"]
@@ -99,10 +106,12 @@ def main():
                                     real_hitboxes.remove(h)
                                     break
 
+            # Evaluate thresholds
             hitboxes = real_hitboxes
             for i, threshold in enumerate(thresholds):
                 possible_targets = get_prediction(model, image, threshold)
 
+                # Match each detected bounding boxes to real bonding boxes
                 for e, h in hitboxes:
                     hb = h.bounding_box
                     hb = get_bounding_box(
@@ -110,6 +119,7 @@ def main():
                     )
                     dist = h.distance
 
+                    # Compute IoU score between predicted and real hitboxes
                     match_target, best_iou_score = None, 0.1
                     for target in possible_targets:
                         pred_hb = get_bounding_box(target[2])
@@ -118,6 +128,7 @@ def main():
                             match_target = target
                             best_iou_score = iou_score
 
+                    # Update metrics
                     if match_target is not None:
                         possible_targets.remove(match_target)
                         if threshold == 0.9:
