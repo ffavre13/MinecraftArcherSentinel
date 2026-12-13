@@ -12,9 +12,9 @@ from scripts.constantes import (
     FOV,
     GRID_SIZE_PX,
     HEIGHT,
+    HIDE_MARGIN,
     IMAGES_PATH,
     MARGIN,
-    MIN_PADDING,
     NUM_LABEL_FEATURE,
     NUM_WAIT_TICKS,
     PLAYER_CAM_HEIGHT,
@@ -22,8 +22,8 @@ from scripts.constantes import (
     START_INDEX,
     WIDTH,
 )
-from scripts.get_position_phantom import get_position
-from scripts.utils import rotation_x, rotation_y
+from scripts.get_position import get_position
+from scripts.utils import get_bounding_box, rotation_x, rotation_y
 
 
 class hitbox:
@@ -262,10 +262,31 @@ def main():
                     if (
                         current_hitbox.bounding_box[2] > MARGIN
                         and current_hitbox.bounding_box[3] > MARGIN
-                        and current_hitbox.bounding_box[0] > MIN_PADDING
-                        and current_hitbox.bounding_box[1] > MIN_PADDING
                     ):
                         hitboxes.append(current_hitbox)
+
+            # Remove entity if it is behind another entity
+            new_hitboxes = []
+            for h1 in hitboxes:
+                is_hide = False
+                for h2 in hitboxes:
+                    if h1 != h2:
+                        bb_h1 = get_bounding_box([0] + list(h1.bounding_box))
+                        bb_h2 = get_bounding_box([0] + list(h2.bounding_box))
+                        if (
+                            bb_h1[0][0] >= bb_h2[0][0] - HIDE_MARGIN
+                            and bb_h1[1][0] <= bb_h2[1][0] + HIDE_MARGIN
+                            and bb_h1[0][1] >= bb_h2[0][1] - HIDE_MARGIN
+                            and bb_h1[1][1] <= bb_h2[1][1] + HIDE_MARGIN
+                            and h1.distance > h2.distance
+                        ):
+                            is_hide = True
+                            break
+
+                if not is_hide:
+                    new_hitboxes.append(h1)
+
+            hitboxes = new_hitboxes
 
             # Display hitbox points
             display_hitbox_points(image, hitboxes, IMAGES_PATH + f"{i}/")

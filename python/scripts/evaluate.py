@@ -27,7 +27,9 @@ def main():
         mc.config(width=WIDTH, height=HEIGHT, hide_gui=True)
         model = CNN()
         model.load_state_dict(
-            torch.load("models/target_detector.pt", weights_only=True)
+            torch.load(
+                "models/target_detector_" + CLASS_ENTITIES[0] + ".pt", weights_only=True
+            )
         )
         model.eval()
         dist_errors = []
@@ -154,14 +156,14 @@ def main():
         plt.ylabel("Score value")
         plt.legend()
         plt.tight_layout()
-        plt.savefig("frames/metrics/precision_recall.png")
+        plt.savefig("frames/metrics/precision_recall_"+CLASS_ENTITIES[0]+".png")
         plt.clf()
 
         plt.plot(thresholds, f1_scores, label="f1 score")
         plt.title("f1 score")
         plt.xlabel("Threshold value")
         plt.ylabel("Score value")
-        plt.savefig("frames/metrics/f1_score.png")
+        plt.savefig("frames/metrics/f1_score_"+CLASS_ENTITIES[0]+".png")
         plt.clf()
 
         # Distance error [blocks]
@@ -173,7 +175,7 @@ def main():
         plt.xlabel("pred distance [blocks]")
         plt.ylabel("real distance [blocks]")
         plt.tight_layout()
-        plt.savefig("frames/metrics/distance_predvsreal.png")
+        plt.savefig("frames/metrics/distance_predvsreal_"+CLASS_ENTITIES[0]+".png")
         plt.clf()
 
         min_dist = 0
@@ -196,7 +198,7 @@ def main():
         plt.xlabel("real distance [blocks]")
         plt.ylabel("distance error [blocks] (real dist - pred dist)")
         plt.tight_layout()
-        plt.savefig("frames/metrics/distance_error.png")
+        plt.savefig("frames/metrics/distance_error_"+CLASS_ENTITIES[0]+".png")
 
 
 if __name__ == "__main__":

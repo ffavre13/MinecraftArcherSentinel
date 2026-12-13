@@ -41,6 +41,7 @@ def get_position(mc):
     except McBotError:
         pass
 
+    mc.set_flying(False)
     _, info = mc.step(0)
 
     # Wait until the player stop moving
