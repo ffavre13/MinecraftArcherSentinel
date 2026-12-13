@@ -7,7 +7,7 @@ A minecraft archer sentinel bot that shoot automaticaly on zombie or phantom usi
 ```bash
 git clone https://github.com/ffavre13/MinecraftArcherSentinel.git
 ```
-2. Install the McBot mod [! view the doc](./README-MCBOT.md)
+2. Install the McBot mod [view the documentation](./README-MCBOT.md)
 3. Move in the python folder and install the dependencies
 ```bash
 cd python
