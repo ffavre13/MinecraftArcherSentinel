@@ -13,6 +13,7 @@ from scripts.constantes import (
     MIN_SHOOT_DIST,
     NUM_BLOCK_PER_SEC,
     NUM_FRAMES_WITHOUT_DETECTION,
+    PLAYER_CAM_HEIGHT,
     TRACKING_TIME,
     WIDTH,
 )
@@ -64,9 +65,9 @@ def init_kalman(x, y, z, pred_dist):
             np.array([1e-4, 0, 0, 0, 0, 0]),
             np.array([0, 1e-4, 0, 0, 0, 0]),
             np.array([0, 0, 1e-4, 0, 0, 0]),
-            np.array([0, 0, 0, 5e-3, 0, 0]),
+            np.array([0, 0, 0, 5e-2, 0, 0]),
             np.array([0, 0, 0, 0, 1e-5, 0]),
-            np.array([0, 0, 0, 0, 0, 5e-3]),
+            np.array([0, 0, 0, 0, 0, 5e-2]),
         ],
         dtype=np.float32,
     )
@@ -123,6 +124,7 @@ def main(evaluate=False):
             "looting": [],
         }
         positions = {"x": [], "y": [], "z": [], "vx": [], "vy": [], "vz": []}
+        errors = {"error_side": [], "error_depth": []}
 
         # Get current entites for compute hit rate
         current_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
@@ -208,6 +210,10 @@ def main(evaluate=False):
                                 ):
                                     positions[k].append((np.nan, np.nan))
 
+                            for k in errors:
+                                if len(errors[k]) == 0 or not np.isnan(errors[k][-1]):
+                                    errors[k].append(np.nan)
+
                             # Init kalman filter for tracking and prediciton
                             kalman = init_kalman(
                                 current_shooting_pos[0],
@@ -260,7 +266,7 @@ def main(evaluate=False):
                                 current_shooting_pos,
                                 image,
                                 max(
-                                    2
+                                    3
                                     * np.sqrt(
                                         np.sum(
                                             (current_shooting_pos - info["pos"]) ** 2
@@ -299,16 +305,22 @@ def main(evaluate=False):
                                     if e.id == current_entity_id:
                                         tmp_entity = e
                                         break
+
                                 if tmp_entity is not None:
+                                    # Take the center of the entity hitbox
+                                    real_pos = np.array(tmp_entity.pos) + np.array(
+                                        [0, tmp_entity.size[1] / 2, 0]
+                                    )
+
                                     prediction = kalman.statePost
                                     positions["x"].append(
-                                        (prediction[0][0], tmp_entity.pos[0])
+                                        (prediction[0][0], real_pos[0])
                                     )
                                     positions["y"].append(
-                                        (prediction[1][0], tmp_entity.pos[1])
+                                        (prediction[1][0], real_pos[1])
                                     )
                                     positions["z"].append(
-                                        (prediction[2][0], tmp_entity.pos[2])
+                                        (prediction[2][0], real_pos[2])
                                     )
                                     positions["vx"].append(
                                         (prediction[3][0], tmp_entity.motion[0])
@@ -319,6 +331,36 @@ def main(evaluate=False):
                                     positions["vz"].append(
                                         (prediction[5][0], tmp_entity.motion[2])
                                     )
+
+                                    cam_pos = np.array(info["pos"]) + np.array(
+                                        [0, PLAYER_CAM_HEIGHT, 0]
+                                    )
+                                    cam_realentity = real_pos - cam_pos
+                                    cam_realentity_normalize = (
+                                        cam_realentity / np.linalg.norm(cam_realentity)
+                                    )
+                                    cam_predentity = (
+                                        np.array(
+                                            [
+                                                prediction[0][0],
+                                                prediction[1][0],
+                                                prediction[2][0],
+                                            ]
+                                        )
+                                        - cam_pos
+                                    )
+                                    depth_pred = np.dot(
+                                        cam_realentity_normalize, cam_predentity
+                                    )
+                                    side_error = np.linalg.norm(
+                                        cam_predentity
+                                        - depth_pred * cam_realentity_normalize
+                                    )
+                                    depth_error = depth_pred - np.linalg.norm(
+                                        cam_realentity
+                                    )
+                                    errors["error_depth"].append(depth_error)
+                                    errors["error_side"].append(side_error)
 
                         # Update shooting position with the kalman prediction
                         prediction = kalman.statePost
@@ -497,10 +539,14 @@ def main(evaluate=False):
                 plt.clf()
                 # hit rate
                 labels = ["hit", "total"]
+                hit_rate = [
+                    hit_rate[0] / hit_rate[1] * 100,
+                    hit_rate[1] / hit_rate[1] * 100,
+                ]
                 plt.bar(labels, hit_rate)
                 plt.title("Hit rate")
-                plt.ylabel("Number of shot")
-                plt.savefig("frames/metrics/hitrate.png")
+                plt.ylabel("Hit rate [%]")
+                plt.savefig("frames/metrics/hitrate_" + CLASS_ENTITIES[0] + ".png")
                 plt.clf()
                 # Prediction
                 plt.figure(figsize=(16, 8))
@@ -509,18 +555,6 @@ def main(evaluate=False):
                         plt.subplot(2, 3, i + 1)
                         plt.plot([p[0] for p in positions[k]], label="prediction")
                         plt.plot([p[1] for p in positions[k]], label="real")
-                        change_idx = [
-                            i
-                            for i, p in enumerate(positions[k])
-                            if np.isnan(p[0]) and np.isnan(p[1])
-                        ]
-                        for j, ci in enumerate(change_idx):
-                            plt.axvline(
-                                x=ci,
-                                color="red",
-                                linestyle="--",
-                                label="change target" if j == 0 else None,
-                            )
                         plt.title("prediction for " + k)
                         plt.xlabel("Ticks")
                         if i < 3:
@@ -529,7 +563,28 @@ def main(evaluate=False):
                             plt.ylabel("Velocity [Blocks/tick]")
                         plt.legend()
                 plt.tight_layout()
-                plt.savefig("frames/metrics/prediction_position.png")
+                plt.savefig(
+                    "frames/metrics/prediction_position_" + CLASS_ENTITIES[0] + ".png"
+                )
+
+                plt.figure(figsize=(16, 8))
+                for i, k in enumerate(errors.keys()):
+                    if len(errors[k]) > 0:
+                        plt.subplot(1, 2, i + 1)
+                        plt.plot(errors[k])
+                        plt.title(k)
+                        plt.xlabel("Ticks")
+                        plt.ylim((-50, 50))
+                        if i != 0:
+                            plt.ylabel("Errors [Blocks] (pred - real)")
+                        else:
+                            plt.ylabel("Absolute errors [Blocks]")
+                plt.tight_layout()
+                plt.savefig(
+                    "frames/metrics/prediction_position_depthVsSide"
+                    + CLASS_ENTITIES[0]
+                    + ".png"
+                )
 
             else:
                 print("[INFO] - stopping the sentinel ...")

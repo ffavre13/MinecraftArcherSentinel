@@ -2,7 +2,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from scripts.constantes import (
-    CLASS_ENTITIES,
     ENTITIES_RADIUS,
     GRID_HEIGHT,
     GRID_SIZE_PX,
@@ -33,7 +32,7 @@ class CNN(nn.Module):
         )
         self.conv4 = nn.Conv2d(
             in_channels=64,
-            out_channels=NUM_LABEL_FEATURE + len(CLASS_ENTITIES),
+            out_channels=NUM_LABEL_FEATURE + 1,
             kernel_size=1,
             stride=1,
             padding=0,

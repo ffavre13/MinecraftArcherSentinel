@@ -131,7 +131,7 @@ def main():
                     # Update metrics
                     if match_target is not None:
                         possible_targets.remove(match_target)
-                        if threshold == 0.9:
+                        if threshold == 0.95:
                             dist_error = (dist, dist - match_target[2][5])
                             dist_errors.append(dist_error)
                         true_positives[i] += 1
@@ -167,14 +167,14 @@ def main():
         plt.ylabel("Score value")
         plt.legend()
         plt.tight_layout()
-        plt.savefig("frames/metrics/precision_recall_"+CLASS_ENTITIES[0]+".png")
+        plt.savefig("frames/metrics/precision_recall_" + CLASS_ENTITIES[0] + ".png")
         plt.clf()
 
         plt.plot(thresholds, f1_scores, label="f1 score")
         plt.title("f1 score")
         plt.xlabel("Threshold value")
         plt.ylabel("Score value")
-        plt.savefig("frames/metrics/f1_score_"+CLASS_ENTITIES[0]+".png")
+        plt.savefig("frames/metrics/f1_score_" + CLASS_ENTITIES[0] + ".png")
         plt.clf()
 
         # Distance error [blocks]
@@ -186,7 +186,7 @@ def main():
         plt.xlabel("pred distance [blocks]")
         plt.ylabel("real distance [blocks]")
         plt.tight_layout()
-        plt.savefig("frames/metrics/distance_predvsreal_"+CLASS_ENTITIES[0]+".png")
+        plt.savefig("frames/metrics/distance_predvsreal_" + CLASS_ENTITIES[0] + ".png")
         plt.clf()
 
         min_dist = 0
@@ -209,7 +209,7 @@ def main():
         plt.xlabel("real distance [blocks]")
         plt.ylabel("distance error [blocks] (real dist - pred dist)")
         plt.tight_layout()
-        plt.savefig("frames/metrics/distance_error_"+CLASS_ENTITIES[0]+".png")
+        plt.savefig("frames/metrics/distance_error_" + CLASS_ENTITIES[0] + ".png")
 
 
 if __name__ == "__main__":
