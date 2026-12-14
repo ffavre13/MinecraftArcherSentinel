@@ -5,6 +5,7 @@ A Minecraft archer sentinel bot that automaticaly shoots at zombies or phantoms 
 ## Project structure
 ```
 📁 assets
+   ├─ 📄 ArcherSentinelTestMap.zip     # Map minecraft tp test the archer sentinel
    ├─ 📄 CNN.mmd                       # CNN diagram
    └─ 📄 MinecraftArcherSentinel.pdf   # Slides about the project 
 📁 python
@@ -33,8 +34,18 @@ git clone https://github.com/ffavre13/MinecraftArcherSentinel.git
 cd python
 uv sync
 ```
+
+(optional)
+A test map is available in the `assets` folder `ArcherSentinelTestMap.zip`.
+You can unzip the folder and put it into `%APPDATA%\.minecraft\saves` (Windows),
+   `~/Library/Application Support/minecraft/saves` (macOS) or `~/.minecraft/saves` (Linux)
+
 ## Run archer sentinel
-For the bot to perform well, you should be in a plains biome. The bot works with zombies and phantoms. For the phantoms, this bot works only in the night. In both case, you should be in creative or if you are in survival, you need to have a bow and arrows in your inventory.
+For the bot to perform well, you should be in a plains biome and your HUD should be removed using F1 key. The bot works with zombies and phantoms. For the phantoms, this bot works only in the night. In both case, you should be in creative or if you are in survival, you need to have a bow and arrows in your inventory.
+
+1. Launch your minecraft game with the mod installed and go in a plains biome (Or use the test map in `assets` see the [setup](#setup))
+2. Remove the HUD using the F1 key
+3. Run the python script:
 ```bash
 uv run scripts/main.py
 ```
