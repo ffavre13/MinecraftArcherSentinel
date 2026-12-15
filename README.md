@@ -1,6 +1,6 @@
 # Minecraft Archer Sentinel
 ## Description
-A Minecraft archer sentinel bot that automaticaly shoots at zombies or phantoms using only the game images.
+A Minecraft archer sentinel bot that automaticaly shoots at zombies or phantoms using only the game images. From a fixed position, the bot scans its field of view, detects Zombie or Phantom in the game image, then aims and fires at them with a bow while anticipating their movement.
 
 ## Project structure
 ```
