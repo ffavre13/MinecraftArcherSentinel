@@ -5,7 +5,7 @@ A Minecraft archer sentinel bot that automaticaly shoots at zombies or phantoms 
 ## Project structure
 ```
 📁 assets
-   ├─ 📄 ArcherSentinelTestMap.zip     # Map minecraft tp test the archer sentinel
+   ├─ 📄 ArcherSentinelTestMap.zip     # Map minecraft to test the archer sentinel
    ├─ 📄 CNN.mmd                       # CNN diagram
    └─ 📄 MinecraftArcherSentinel.pdf   # Slides about the project 
 📁 python
