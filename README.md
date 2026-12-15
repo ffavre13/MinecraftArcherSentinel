@@ -49,7 +49,7 @@ For the bot to perform well, you should be in a plains biome and your HUD should
 ```bash
 uv run scripts/main.py
 ```
-If you wan't to test we phantoms, replace the zombie value of `CLASS_ENTITIES` with phantom in `python/scripts/constantes.py`: `CLASS_ENTITIES = ["phantom"]`
+If you want to test with phantoms, replace the zombie value of `CLASS_ENTITIES` with phantom in `python/scripts/constantes.py`: `CLASS_ENTITIES = ["phantom"]`
 ## Examples
 ### Archer Sentinel vs a player with a zombie skin
 
