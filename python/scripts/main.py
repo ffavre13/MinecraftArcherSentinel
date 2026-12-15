@@ -129,7 +129,7 @@ def main(evaluate=False):
         # Get current entites for compute hit rate
         current_entites = mc.get_entities(radius=125, types=CLASS_ENTITIES)
         current_entity_id = None
-        hit_rate = (0, 0)
+        hit_rate = []
         try:
             while True:
                 print("[INFO] - State:", state)
@@ -266,14 +266,14 @@ def main(evaluate=False):
                                 current_shooting_pos,
                                 image,
                                 max(
-                                    3
+                                    1
                                     * np.sqrt(
                                         np.sum(
                                             (current_shooting_pos - info["pos"]) ** 2
                                         )
                                     )
                                     * 1
-                                    / 4,
+                                    / 2,
                                     3,
                                 ),
                                 info["yaw"],
@@ -478,7 +478,17 @@ def main(evaluate=False):
                             )
                             # Check if an entity has died
                             if len(tmp_entites) != len(current_entites):
-                                hit_rate = (hit_rate[0] + 1, hit_rate[1] + 1)
+                                hit_rate.append(
+                                    (
+                                        True,
+                                        np.sqrt(
+                                            np.sum(
+                                                (current_shooting_pos - info["pos"])
+                                                ** 2
+                                            )
+                                        ),
+                                    )
+                                )
                             else:
                                 hit = False
 
@@ -488,9 +498,29 @@ def main(evaluate=False):
                                             hit = True
 
                                 if hit:
-                                    hit_rate = (hit_rate[0] + 1, hit_rate[1] + 1)
+                                    hit_rate.append(
+                                        (
+                                            True,
+                                            np.sqrt(
+                                                np.sum(
+                                                    (current_shooting_pos - info["pos"])
+                                                    ** 2
+                                                )
+                                            ),
+                                        )
+                                    )
                                 else:
-                                    hit_rate = (hit_rate[0], hit_rate[1] + 1)
+                                    hit_rate.append(
+                                        (
+                                            False,
+                                            np.sqrt(
+                                                np.sum(
+                                                    (current_shooting_pos - info["pos"])
+                                                    ** 2
+                                                )
+                                            ),
+                                        )
+                                    )
 
                             current_entites = tmp_entites
                         state = "looting"
@@ -537,17 +567,44 @@ def main(evaluate=False):
                 plt.ylabel("Time [s]")
                 plt.savefig("frames/metrics/time.png")
                 plt.clf()
+
                 # hit rate
-                labels = ["hit", "total"]
-                hit_rate = [
-                    hit_rate[0] / hit_rate[1] * 100,
-                    hit_rate[1] / hit_rate[1] * 100,
-                ]
-                plt.bar(labels, hit_rate)
-                plt.title("Hit rate")
+                hit_rate_value = (
+                    (np.sum([1 for hit, _ in hit_rate if hit == True])) / len(hit_rate)
+                ) * 100
+                plt.bar(["Hit rate"], [hit_rate_value])
+                plt.title(f"Hit rate for {len(hit_rate)} arrow shots")
                 plt.ylabel("Hit rate [%]")
+                plt.ylim((0, 100))
                 plt.savefig("frames/metrics/hitrate_" + CLASS_ENTITIES[0] + ".png")
                 plt.clf()
+
+                # Hit rate distance
+                min_dist = 0
+                max_dist = 50
+                bin_size = 5
+                numbers_bin = (max_dist - min_dist) // bin_size
+                bins = [[] for _ in range(numbers_bin)]
+                dists = [
+                    f"{i}-{i + bin_size}" for i in range(min_dist, max_dist, bin_size)
+                ]
+
+                for i in range(numbers_bin):
+                    for hit, dist in hit_rate:
+                        if dist >= i * bin_size and dist < i * bin_size + bin_size:
+                            bins[i].append(1 if hit else 0)
+
+                bins = [np.sum(b) / len(b) * 100 if len(b) > 0 else 0 for b in bins]
+
+                plt.bar(dists, bins)
+                plt.title("hit rate by distance")
+                plt.xlabel("distance [blocks]")
+                plt.ylabel("hit rate [%]")
+                plt.tight_layout()
+                plt.savefig(
+                    "frames/metrics/hitrate_distance_" + CLASS_ENTITIES[0] + ".png"
+                )
+
                 # Prediction
                 plt.figure(figsize=(16, 8))
                 for i, k in enumerate(positions.keys()):
