@@ -43,7 +43,7 @@ You can unzip the folder and put it into `%APPDATA%\.minecraft\saves` (Windows),
 ## Run archer sentinel
 For the bot to perform well, you should be in a plains biome and your HUD should be removed using F1 key. The bot works with zombies and phantoms. For the phantoms, this bot works only in the night. In both case, you should be in creative or if you are in survival, you need to have a bow and arrows in your inventory.
 
-1. Launch your minecraft game with the mod installed and go in a plains biome (Or use the test map in `assets` see the [setup](#setup))
+1. Launch your minecraft game with the mod installed and go in a plains biome (Or use the test map in `assets` see the [setup](#setup)). Your game window should be in 16:9.
 2. Remove the HUD using the F1 key
 3. Run the python script:
 ```bash
